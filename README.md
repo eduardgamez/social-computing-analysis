@@ -22,6 +22,14 @@ The analysis includes:
 * **Robustness Testing:** Evaluating network stability against targeted attacks on high-betweenness hubs.
 
 
+## Interactive Trade Map
+
+Interactive map by [@eduardgamez](https://github.com/eduardgamez), added to the original project by [@Martin-Kugler](https://github.com/Martin-Kugler/Social-Computing-Analysis). It shows the largest trade routes for a product and year.
+
+* **Quick demo (crude oil, 2024):** download `results/mapa_comercio_petroleo.html` and open it in a browser.
+* **Any product and year:** with the BACI data and the product codes file in `data/raw/`, run `python src/server.py` and open <http://127.0.0.1:8080/mapa_interactivo.html>.
+
+
 ## Technical Stack
 
 * **Language:** Python 3.10
