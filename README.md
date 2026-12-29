@@ -1,118 +1,101 @@
-# Social Computing & Network Analysis
+# World Trade Web Analysis
 
-This repository contains a comprehensive social network analysis project for the **Social Computing and Personalization** course at the **Technical University of Madrid (UPM)**. The project focuses on leveraging advanced graph theory and GPU-accelerated computing to extract insights from real-world complex systems.
+Social network analysis of international trade, developed for the **Social Computing and Personalization** course at the **Technical University of Madrid (UPM)**.
+
+The **World Trade Web** is a directed and weighted network: the nodes are countries and the edges are trade flows from exporter to importer. This project builds it from the **[BACI dataset](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37)** (HS92 revision) and studies the trade of **crude oil in 2024** (HS code 270900) as a case study.
+
+![Crude oil trade in 2024, with the communities detected by Louvain](results/mapa_interactivo.png)
 
 
-## Project Overview: World Trade Web (WTW) Analysis
+## Results
 
-The **World Trade Web** is a complex directed and weighted network where nodes represent sovereign nations and edges represent synchronized trade flows. Unlike simple graphs, the WTW exhibits a **"Rich-Club"** phenomenon and a core-periphery structure that defines the global economic hierarchy.
+The full summary is in [`results/petrol_2024_final_report.md`](results/petrol_2024_final_report.md).
 
-By modeling international trade using the **BACI dataset (HS92 Revision)**, this project aims to:
+* **Topology:** 173 countries and 1,267 trade routes. The network is sparse (density 0.04) and not very reciprocal (0.24): most countries either sell or buy crude oil. Only 112 countries belong to the largest strongly connected component.
+* **Key countries:** Saudi Arabia is the largest exporter (187 billion USD) and China the largest importer (303 billion USD), but the USA is by far the main intermediary, with a betweenness centrality of 0.49.
+* **Comparison with random models:** the average clustering (0.42) is much higher than in the Erdős-Rényi (0.07) and Barabási-Albert (0.15) models, with a similar average path length (2.5 compared to 2.3). This is the signature of a small-world network.
+* **Communities:** Louvain finds the best partition, with 7 trade blocs (modularity 0.40), followed by InfoMap (23 communities, 0.25). Girvan-Newman does not find a relevant structure (0.03).
 
-* **Map Global Dependencies**: Quantify the structural importance of nations beyond their GDP by using **Eigenvector Centrality** and **PageRank**.
-* **Identify Trade Blocs**: Uncover hidden geopolitical clusters through **Louvain Community Detection**, revealing how geographic and political proximity influence economic integration.
-* **Stress-Test the System**: Simulate "Targeted Attacks" on critical hubs (like major manufacturing or energy exporters) to measure the **cascading failures** and the overall decrease in global network efficiency.
-* **Analyze Evolution**: Track the transition from a unipolar trade world to a multipolar system by comparing network snapshots across different decades.
-
-The analysis includes:
-
-* **Topology Characterization:** Global metrics (density, diameter, average path length).
-* **Centrality Analysis:** Identification of influential nodes using Degree, Betweenness, and Eigenvector centralities.
-* **Community Detection:** Clustering analysis using the Louvain Method to identify functional sub-groups.
-* **Robustness Testing:** Evaluating network stability against targeted attacks on high-betweenness hubs.
+> The geodetic distances use the inverse of the trade value as length. BACI includes routes worth as little as 1 USD, so the diameter and the eccentricities are dominated by a few marginal flows.
 
 
 ## Interactive Trade Map
 
-Interactive map by [@eduardgamez](https://github.com/eduardgamez), added to the original project by [@Martin-Kugler](https://github.com/Martin-Kugler/Social-Computing-Analysis). It shows the largest trade routes for a product and year.
+`results/mapa_interactivo.html` shows the largest trade routes and, for the case study, the communities detected by each algorithm. The map was contributed by [@eduardgamez](https://github.com/eduardgamez), and its interface is in Spanish.
 
-* **Quick demo (crude oil, 2024):** download `results/mapa_comercio_petroleo.html` and open it in a browser.
-* **Any product and year:** with the BACI data and the product codes file in `data/raw/`, run `python src/server.py` and open <http://127.0.0.1:8080/mapa_interactivo.html>.
-
-
-## Technical Stack
-
-* **Language:** Python 3.10
-* **Core Library:** [NetworkX](https://networkx.org/)
-* **GPU Acceleration:** [NVIDIA RAPIDS cuGraph](https://rapids.ai/libcugraph.html) (via NetworkX Dispatching)
-* **Visualization:** Gephi (static) and PyVis (interactive HTML)
-* **Environment Management:** Conda
-
-
-## Hardware Acceleration (RTX 50-Series Blackwell)
-
-This project is optimized for high-performance computing. It utilizes **NetworkX Dispatching** to offload heavy graph algorithms (like Betweenness Centrality) to the GPU.
-
-* **GPU:** NVIDIA GeForce RTX 5050 (8GB VRAM)
-* **Architecture:** Blackwell
-* **CUDA Version:** 13.1
-* **Backend:** `nx-cugraph`
-
-> **Note on Reproducibility:** The code is designed to be hardware-agnostic. If a compatible NVIDIA GPU is not detected, NetworkX will automatically fallback to CPU execution without any code modifications.
+* **Crude oil in 2024:** download the file and open it in a browser (an internet connection is needed to load the base map).
+* **Any product and year:** with the BACI data in `data/raw/`, run `python src/server.py` and open <http://127.0.0.1:8080/mapa_interactivo.html>.
 
 
 ## Getting Started
 
-### Prerequisites
-Ensure you have [Conda](https://docs.conda.io/en/latest/) installed on your system (**WSL2** is highly recommended for Windows users to ensure full CUDA compatibility).
+### 1) Installation
 
-### Data Setup
-This project uses the **[BACI International Trade Database (HS92 Revision)](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37)**:
+With [Conda](https://docs.conda.io/en/latest/) installed:
 
-1) Download the raw CSV files for the desired years from CEPII BACI (click in the URL above).
+```bash
+git clone https://github.com/eduardgamez/_social-computing-analysis.git
+cd _social-computing-analysis
+conda env create -f environment.yml
+conda activate computacion_social
+```
 
-2) Place the raw CSVs in data/raw/ and the country code dictionary in data/.
+### 2) Data
 
-3) Run python src/data_processing.py to generate the optimized Parquet files.
+Download the HS92 files from [CEPII BACI](https://www.cepii.fr/CEPII/en/bdd_modele/bdd_modele_item.asp?id=37) (version `202601`) and place in `data/raw/`:
 
-### Installation
+* `BACI_HS92_Y2024_V202601.csv`, and any other year you want to explore.
+* `product_codes_HS92_V202601.csv`, only needed by the map server.
 
-1) **Clone the repository:**
-   ```bash
-   git clone [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git)
-   cd YOUR_REPO_NAME
-   ```
+The country codes are already included in `data/`.
 
-2) **Create the environment from the environment.yml file:**
+### 3) Execution
 
-    ```bash
-    conda env create -f environment.yml
-    conda activate computacion_social
-    ```
+```bash
+python src/data_processing.py --start 2024 --end 2024   # Raw CSV files -> Parquet.
+python src/final_reporter.py                            # Graph, metrics, communities, map and report.
+```
 
-3) **(Optional) Enable GPU acceleration in your terminal:**
+The second command takes a couple of minutes, most of them spent on Girvan-Newman. Each step can also be run separately with its own script.
 
-    ```bash
-    export NETWORKX_AUTOMATIC_BACKENDS=cugraph
-    ```
+### GPU acceleration (optional)
+
+The algorithms run on [NetworkX](https://networkx.org/), which can delegate the supported ones to an NVIDIA GPU through [nx-cugraph](https://rapids.ai/nx-cugraph/) without changing the code. On Linux or WSL2:
+
+```bash
+pip install nx-cugraph-cu12 --extra-index-url https://pypi.nvidia.com
+export NETWORKX_BACKEND_PRIORITY=cugraph
+```
+
 
 ## Repository Structure
-    data/               # Raw and processed datasets.
-    notebooks/          # Exploratory Data Analysis (Jupyter Notebooks).
-    results/            # Visualizations and final report.
-    src/                # Production-ready Python scripts modularized for reusability.
-    environment.yml     # Conda environment specification.
-    README.md           # Project documentation.
+
+The notebooks contain the step-by-step exploration, and the scripts the final version of each step:
+
+| Step | Notebook | Script |
+| --- | --- | --- |
+| 1. Data cleaning | `data_processing_pipeline_gist.ipynb` | `data_processing.py` |
+| 2. Graph generation | `graph_generation.ipynb` | `graph_generation.py` |
+| 3. Map visualization | `graph_map_visualization.ipynb` | `graph_map_visualization.py`, `server.py` |
+| 4. Metrics | `graph_metrics.ipynb` | `graph_metrics.py` |
+| 5. Community detection | `graph_communities.ipynb` | `graph_communities.py` |
+| 6. Comparison with random models | `random_graphs_comparison.ipynb` | `random_graphs_comparison.py` |
+| 7. Final report | | `final_reporter.py` |
+
+    data/               # Country codes, and raw and processed datasets (not included).
+    notebooks/          # Exploratory analysis. Run them in the order of the table.
+    results/            # Interactive map, metrics, plots and final report.
+    src/                # Python scripts (common.py contains the shared paths and helpers).
+    environment.yml     # Conda environment.
 
 
-## Project Roadmap & Navigation Guide
+## Future Work
 
-This section helps you understand the logical flow of the analysis and the purpose of each file in the repository.
+* Eigenvector centrality and PageRank of each country.
+* Robustness of the network against targeted attacks on its main hubs.
+* Evolution of the network across different years.
 
-### Execution Workflow (Notebooks and Scripts)
 
-To replicate the study, notebooks and scripts should be executed in the following order:
+## Authors
 
-1.  **`data_processing_pipeline_gist.ipynb`**: Initial data loading and cleaning pipeline (subsequently translated as a script in src as `data_processing.py` and its results exported to the `data/processed/` folder).
-
-2.  **`graph_generation.ipynb`** and **`sepecific_product_graph_generation.ipynb`**: Graph generation pipeline from the processed data, as a general graph with all the products and as a graph with one specific product, respectively (subsequently translated as a script in src as `graph_generation.py` and its results exported to the `data/processed/` folder).
-
-3.  **`graph_map_visualization.ipynb`**: The pipeline of the High-level geographic visualization of the resulting trade blocks (subsequently transalded as a script in src as `graph_map_visualization.py` and its results exported as a html to the `results/` folder).
-
-4.  **`graph_metrics.ipynb`**: Basic analysis of the key metrics of the graph (subsequently translated as a script in src as `graph_metrics.py` and its results exports to the `results/` folder).
-
-5.  **`graph_communities.ipynb`**: Implementation of community detection algorithms, such as Louvain, Girvan-Newman, and InfoMap (subsequently translated as a script in src as `graph_communities.py` and its results exported to the `results/` folder).
-
-6.  **`random_graphs_comparison.ipynb`**: Comparative analysis between our real-world trade network and theoretical models (Erdős-Rényi, Watts-Strogatz, and Barabási-Albert) to prove non-random topology (subsequently translated as a script in src as `random_graphs_comparison.py` and its results exported to the `results/` folder).
-
-7.  **`final_reporter.py`**: A master script to gather all metrics and generate a unified summary of the graph, exported to the `results/` folder.
+Original project by [@Martin-Kugler](https://github.com/Martin-Kugler/Social-Computing-Analysis). Interactive map and later improvements by [@eduardgamez](https://github.com/eduardgamez). Distributed under the license in [`LICENSE`](LICENSE).

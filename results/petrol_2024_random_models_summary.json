@@ -1,10 +1,10 @@
 {
     "graph_name": "petrol_2024",
     "base_graph": {
+        "average_degree": 12.913294797687861,
         "nodes": 173,
         "edges": 1117,
-        "average_degree": 12.913294797687861,
-        "clustering": 0.4181384866329488,
+        "clustering": 0.41813848663294906,
         "average_path_length": 2.475803199354752
     },
     "erdos_renyi": {
@@ -28,8 +28,5 @@
         "edges": 1038,
         "clustering": 0.5094961236579735,
         "average_path_length": 2.855827396155397
-    },
-    "artifacts": {
-        "plot": "results/petrol_2024_random_models_distributions.png"
     }
 }

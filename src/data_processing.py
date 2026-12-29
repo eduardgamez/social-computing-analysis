@@ -1,68 +1,55 @@
+"""Convert the raw BACI CSV files into clean Parquet files, one per year."""
+
+import argparse
+
 import polars as pl
-from pathlib import Path
 
-BASE_DIR = Path(__file__).parent.parent  # Goes up two levels from the current file.
+from common import BACI_VERSION, DATA_DIR, PROCESSED_DIR, RAW_DIR
 
-def process_year(year: str | int, version: str = "V202601") -> None:
+
+def process_year(year: int, version: str = BACI_VERSION) -> None:
     """Load, clean, and normalize BACI trade data for a single year."""
 
-    year = int(year)
+    # 1) Scan both files as LazyFrames in order to prevent RAM saturation:
+    countries = pl.scan_csv(DATA_DIR / f"country_codes_{version}.csv").select("country_code", "country_iso3")
+    df = pl.scan_csv(RAW_DIR / f"BACI_HS92_Y{year}_{version}.csv")
 
-    # 1) Load the country dictionary according to the version added into a LazyFrame using scan in order to prevent RAM saturation:
-    countries = pl.scan_csv(BASE_DIR / "data" / f"country_codes_{version}.csv")
+    # 2) Translate the numeric country codes into ISO3 codes (in BACI, i = exporter and j = importer):
+    df = df.join(countries, left_on="i", right_on="country_code").rename({"country_iso3": "Exporter"})
+    df = df.join(countries, left_on="j", right_on="country_code").rename({"country_iso3": "Importer"})
 
-    # 2) Load the specific year into a LazyFrame using scan in order to prevent RAM saturation:
-    df = pl.scan_csv(BASE_DIR / "data" / "raw" / f"BACI_HS92_Y{year}_{version}.csv")
+    # 3) Select the necessary columns, with their names and data types:
+    df = df.select(
+        pl.col("t").cast(pl.UInt16).alias("Year"),
+        pl.col("Exporter").cast(pl.Categorical),
+        pl.col("Importer").cast(pl.Categorical),
+        pl.col("k").cast(pl.UInt32).alias("Product_Code"),
+        pl.col("v").cast(pl.Float64).alias("Value_Thousands_USD"),
+    )
 
-    # 3.1) Join the country code of the exporters in df with the countries df to get the country ISO3 code: 
-    df = df.join(countries, left_on='i', right_on='country_code').rename({'country_iso3': 'Exporter'})
-
-    # 3.2) Join the country code of the importers in df with the countries df to get the country ISO3 code: 
-    df = df.join(countries, left_on='j', right_on='country_code').rename({'country_iso3': 'Importer'})
-
-    # 3.3) Select the necessary columns and rename them: 
-    df = df.select([
-            pl.col("t").alias("Year"),
-            pl.col("Exporter"),
-            pl.col("Importer"),
-            pl.col("k").alias("Product_Code"),
-            pl.col("v").alias("Value_Thousands_USD")
-        ])
-    
-    # 4) Data type adjustment: 
-    df = df.with_columns([pl.col('Product_Code').cast(pl.UInt32), 
-                        pl.col('Value_Thousands_USD').cast(pl.Float64), 
-                        pl.col('Year').cast(pl.UInt16), 
-                        pl.col('Exporter').cast(pl.Categorical), 
-                        pl.col('Importer').cast(pl.Categorical)])
-    
-    # 5) Save in Parquet format (a more efficient version for CSV-type files): 
-    df.collect().write_parquet(BASE_DIR / "data" / "processed" / f"trade_{year}.parquet")
+    # 4) Save in Parquet format (more efficient than CSV):
+    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    df.collect().write_parquet(PROCESSED_DIR / f"trade_{year}.parquet")
 
 
-def process_all_years(init_year: str | int, end_year: str | int, version: str = "V202601") -> None:
-    """Load, clean, and normalize BACI trade data for a all introduced years."""
+def process_all_years(init_year: int, end_year: int, version: str = BACI_VERSION) -> None:
+    """Load, clean, and normalize BACI trade data for every year in the given range."""
 
-    init_year = int(init_year)
-    end_year = int(end_year)
-
-    # 1) Make sure the init_year is less than the end_year:
     if init_year > end_year:
         raise ValueError("init_year must be less than or equal to end_year.")
-    
-    # 2) Main loop: 
-    # StringCache ensures that categories are the same in all files: 
+
+    # StringCache ensures that the categories are the same in all files:
     with pl.StringCache():
-        for year in range(init_year, end_year + 1): 
+        for year in range(init_year, end_year + 1):
+            print(f"Processing {year}...")
             process_year(year, version=version)
 
-if __name__ == "__main__":
 
-    START_YEAR = 1995
-    END_YEAR = 2024
-    
-    print(f"Starting data processing from {START_YEAR} to {END_YEAR}.")
-    
-    process_all_years(START_YEAR, END_YEAR)
-    
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--start", type=int, default=1995, help="first year to process (default: 1995)")
+    parser.add_argument("--end", type=int, default=2024, help="last year to process (default: 2024)")
+    args = parser.parse_args()
+
+    process_all_years(args.start, args.end)
     print("Process completed successfully.")

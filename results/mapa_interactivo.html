@@ -3,10 +3,23 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Mapa Dinámico de Comercio Global</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mapa interactivo del comercio mundial</title>
+    <script src="https://cdn.plot.ly/plotly-3.4.0.min.js" integrity="sha384-pFOQ7loGBChmUyS4Tszy+he8OWeYkwTFjc2xii4aJUWWiGwf2u2OEc04T5iDRpMp" crossorigin="anonymous"></script>
     <style>
+        :root {
+            color-scheme: light;
+            --text: #191919;
+            --text-muted: #666666;
+            --border: #dddddd;
+            --accent: #1b64be;
+        }
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 14px;
+            color: var(--text);
+            background: #ffffff;
             display: flex;
             flex-direction: column;
             height: 100vh;
@@ -14,166 +27,322 @@
         }
 
         .controls {
-            padding: 15px 20px;
-            background: #fff;
-            border-bottom: 1px solid #ddd;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
             display: flex;
-            align-items: center;
-            gap: 15px;
             flex-wrap: wrap;
+            align-items: center;
+            gap: 10px 18px;
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border);
         }
 
-        .params {
+        .controls label {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
+            font-weight: 600;
         }
 
-        select {
+        select,
+        input {
+            font: inherit;
             padding: 6px;
+            border: 1px solid #cccccc;
             border-radius: 4px;
-            border: 1px solid #ccc;
-            font-size: 14px;
-            max-width: 400px;
+            max-width: 320px;
         }
 
-        button {
-            padding: 7px 15px;
-            background: #007bff;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: bold;
-        }
-
-        button:hover {
-            background: #0056b3;
-        }
-
-        button:disabled {
-            background: #99c2ff;
-            cursor: not-allowed;
-        }
-
-        .container {
-            flex-grow: 1;
-            display: flex;
-            background: #f9f9f9;
-        }
-
-        iframe {
-            width: 100%;
-            height: 100%;
-            border: none;
+        #topN {
+            width: 70px;
         }
 
         #status {
-            font-size: 14px;
-            font-weight: 500;
+            color: var(--text-muted);
+        }
+
+        #status.error {
+            color: #b3261e;
+            font-weight: 600;
+        }
+
+        main {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+        }
+
+        #map {
+            flex: 1;
+            min-width: 0;
+        }
+
+        aside {
+            width: 270px;
+            overflow-y: auto;
+            padding: 12px 16px;
+            border-left: 1px solid var(--border);
+        }
+
+        aside h2 {
+            font-size: 15px;
+            margin: 0 0 8px;
+        }
+
+        aside p {
+            color: var(--text-muted);
+            margin: 0 0 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        td {
+            padding: 5px 4px;
+            border-top: 1px solid var(--border);
+            vertical-align: top;
+        }
+
+        td:last-child {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .communities td:first-child {
+            white-space: nowrap;
+        }
+
+        .communities td:last-child {
+            text-align: left;
+        }
+
+        .dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        @media (max-width: 760px) {
+            main {
+                flex-direction: column;
+            }
+
+            #map {
+                flex: none;
+                height: 55vh;
+            }
+
+            aside {
+                width: auto;
+                border-left: none;
+                border-top: 1px solid var(--border);
+            }
         }
     </style>
 </head>
 
 <body>
     <div class="controls">
-        <div class="params">
-            <label for="year"><b>Año:</b></label>
-            <select id="year"></select>
-        </div>
-
-        <div class="params">
-            <label for="product"><b>Producto:</b></label>
-            <select id="product"></select>
-        </div>
-
-        <div class="params">
-            <label for="top_n"><b>Top Rutas:</b></label>
-            <input type="number" id="top_n" value="100" min="1" max="1000"
-                style="width: 70px; padding: 6px; border-radius: 4px; border: 1px solid #ccc;">
-        </div>
-
-        <button id="generateBtn" onclick="generateMap()">Generar Mapa</button>
-        <span id="status">⬅ Elige opciones para comenzar</span>
+        <label>Año <select id="year"></select></label>
+        <label>Producto <select id="product"></select></label>
+        <label>Rutas principales <input type="number" id="topN" value="100" min="1"></label>
+        <label id="colorControl">Comunidades <select id="algorithm"></select></label>
+        <span id="status" role="status"></span>
     </div>
 
-    <div class="container">
-        <!-- Default map if it exists, otherwise blank -->
-        <iframe id="mapFrame" src="world_trade_map_petrol_2024.html"></iframe>
-    </div>
+    <main>
+        <div id="map"></div>
+        <aside>
+            <h2 id="panelTitle"></h2>
+            <p id="panelNote"></p>
+            <table id="panelTable"></table>
+        </aside>
+    </main>
+
+    <!-- Case study embedded by src/graph_map_visualization.py, so that the page works without the server: -->
+    <script id="caseStudy" type="application/json">{"title":"Petróleo crudo (2024)","year":2024,"product":270900,"countries":{"CAN":{"name":"Canada","lon":-95.0,"lat":60.0},"USA":{"name":"USA","lon":-97.0,"lat":38.0},"RUS":{"name":"Russian Federation","lon":100.0,"lat":60.0},"CHN":{"name":"China","lon":105.0,"lat":35.0},"IND":{"name":"India","lon":77.0,"lat":20.0},"SAU":{"name":"Saudi Arabia","lon":45.0,"lat":25.0},"IRQ":{"name":"Iraq","lon":44.0,"lat":33.0},"ARE":{"name":"United Arab Emirates","lon":54.0,"lat":24.0},"JPN":{"name":"Japan","lon":138.0,"lat":36.0},"KOR":{"name":"Rep. of Korea","lon":127.5,"lat":37.0},"MYS":{"name":"Malaysia","lon":112.5,"lat":2.5},"OMN":{"name":"Oman","lon":57.0,"lat":21.0},"NLD":{"name":"Netherlands","lon":5.75,"lat":52.5},"BEL":{"name":"Belgium","lon":4.0,"lat":50.8333},"BRA":{"name":"Brazil","lon":-55.0,"lat":-10.0},"AGO":{"name":"Angola","lon":18.5,"lat":-12.5},"THA":{"name":"Thailand","lon":100.0,"lat":15.0},"MEX":{"name":"Mexico","lon":-102.0,"lat":23.0},"NOR":{"name":"Norway","lon":10.0,"lat":62.0},"GBR":{"name":"United Kingdom","lon":-2.0,"lat":54.0},"KWT":{"name":"Kuwait","lon":47.6581,"lat":29.3375},"DEU":{"name":"Germany","lon":9.0,"lat":51.0},"POL":{"name":"Poland","lon":20.0,"lat":52.0},"SGP":{"name":"Singapore","lon":103.8,"lat":1.3667},"S19":{"name":"Other Asia, nes","lon":121.0,"lat":23.5},"FRA":{"name":"France","lon":2.0,"lat":46.0},"LBY":{"name":"Libya","lon":17.0,"lat":25.0},"ITA":{"name":"Italy","lon":12.8333,"lat":42.8333},"KAZ":{"name":"Kazakhstan","lon":68.0,"lat":48.0},"ESP":{"name":"Spain","lon":-4.0,"lat":40.0},"VEN":{"name":"Venezuela","lon":-66.0,"lat":8.0},"QAT":{"name":"Qatar","lon":51.25,"lat":25.5},"SWE":{"name":"Sweden","lon":15.0,"lat":62.0},"ECU":{"name":"Ecuador","lon":-77.5,"lat":-2.0},"PAN":{"name":"Panama","lon":-80.0,"lat":9.0},"AZE":{"name":"Azerbaijan","lon":47.5,"lat":40.5},"GUY":{"name":"Guyana","lon":-59.0,"lat":5.0},"COL":{"name":"Colombia","lon":-72.0,"lat":4.0},"NGA":{"name":"Nigeria","lon":8.0,"lat":10.0},"GRC":{"name":"Greece","lon":22.0,"lat":39.0},"FIN":{"name":"Finland","lon":26.0,"lat":64.0},"COG":{"name":"Congo","lon":15.0,"lat":-1.0},"PAK":{"name":"Pakistan","lon":70.0,"lat":30.0},"AUT":{"name":"Austria","lon":13.3333,"lat":47.3333},"DZA":{"name":"Algeria","lon":3.0,"lat":28.0},"PRT":{"name":"Portugal","lon":-8.0,"lat":39.5},"IDN":{"name":"Indonesia","lon":120.0,"lat":-5.0},"ZAF":{"name":"South Africa","lon":24.0,"lat":-29.0},"ROU":{"name":"Romania","lon":25.0,"lat":46.0},"HUN":{"name":"Hungary","lon":20.0,"lat":47.0},"CHL":{"name":"Chile","lon":-71.0,"lat":-30.0},"LTU":{"name":"Lithuania","lon":24.0,"lat":56.0},"CIV":{"name":"Côte d'Ivoire","lon":-5.0,"lat":8.0},"SVK":{"name":"Slovakia","lon":19.5,"lat":48.6667},"ARG":{"name":"Argentina","lon":-64.0,"lat":-34.0},"AUS":{"name":"Australia","lon":133.0,"lat":-27.0},"DNK":{"name":"Denmark","lon":10.0,"lat":56.0},"PHL":{"name":"Philippines","lon":122.0,"lat":13.0},"GAB":{"name":"Gabon","lon":11.75,"lat":-1.0},"CZE":{"name":"Czechia","lon":15.5,"lat":49.75},"BRN":{"name":"Brunei Darussalam","lon":114.6667,"lat":4.5},"TTO":{"name":"Trinidad and Tobago","lon":-61.0,"lat":11.0},"BGR":{"name":"Bulgaria","lon":25.0,"lat":43.0},"GHA":{"name":"Ghana","lon":-2.0,"lat":8.0},"TUR":{"name":"Türkiye","lon":35.0,"lat":39.0},"IRL":{"name":"Ireland","lon":-8.0,"lat":53.0},"PER":{"name":"Peru","lon":-76.0,"lat":-10.0},"TCD":{"name":"Chad","lon":19.0,"lat":15.0},"HRV":{"name":"Croatia","lon":15.5,"lat":45.1667},"CHE":{"name":"Switzerland","lon":8.0,"lat":47.0},"MMR":{"name":"Myanmar","lon":98.0,"lat":22.0},"DOM":{"name":"Dominican Rep.","lon":-70.6667,"lat":19.0},"GNQ":{"name":"Equatorial Guinea","lon":10.0,"lat":2.0},"CMR":{"name":"Cameroon","lon":12.0,"lat":6.0},"LKA":{"name":"Sri Lanka","lon":81.0,"lat":7.0},"EGY":{"name":"Egypt","lon":30.0,"lat":27.0},"ISR":{"name":"Israel","lon":34.75,"lat":31.5},"VNM":{"name":"Viet Nam","lon":106.0,"lat":16.0},"SRB":{"name":"Serbia","lon":21.0,"lat":44.0},"SEN":{"name":"Senegal","lon":-14.0,"lat":14.0},"NIC":{"name":"Nicaragua","lon":-85.0,"lat":13.0},"TGO":{"name":"Togo","lon":1.1667,"lat":8.0},"PNG":{"name":"Papua New Guinea","lon":147.0,"lat":-6.0},"URY":{"name":"Uruguay","lon":-56.0,"lat":-33.0},"MNG":{"name":"Mongolia","lon":105.0,"lat":46.0},"SDN":{"name":"Sudan","lon":30.0,"lat":15.0},"COD":{"name":"Dem. Rep. of the Congo","lon":25.0,"lat":0.0},"HKG":{"name":"China, Hong Kong SAR","lon":114.1667,"lat":22.25},"SSD":{"name":"South Sudan","lon":30.0,"lat":8.0},"GIB":{"name":"Gibraltar","lon":-5.3667,"lat":36.1833},"UZB":{"name":"Uzbekistan","lon":64.0,"lat":41.0},"TUN":{"name":"Tunisia","lon":9.0,"lat":34.0},"BRB":{"name":"Barbados","lon":-59.5333,"lat":13.1667},"SWZ":{"name":"Eswatini","lon":31.5,"lat":-26.5},"NZL":{"name":"New Zealand","lon":174.0,"lat":-41.0},"JAM":{"name":"Jamaica","lon":-77.5,"lat":18.25},"LCA":{"name":"Saint Lucia","lon":-61.1333,"lat":13.8833},"BHS":{"name":"Bahamas","lon":-76.0,"lat":24.25},"ALB":{"name":"Albania","lon":20.0,"lat":41.0},"TKM":{"name":"Turkmenistan","lon":60.0,"lat":40.0},"NER":{"name":"Niger","lon":8.0,"lat":16.0},"BOL":{"name":"Bolivia (Plurinational State of)","lon":-65.0,"lat":-17.0},"GTM":{"name":"Guatemala","lon":-90.25,"lat":15.5},"SVN":{"name":"Slovenia","lon":15.0,"lat":46.0},"TLS":{"name":"Timor-Leste","lon":125.5167,"lat":-8.55},"LBR":{"name":"Liberia","lon":-9.5,"lat":6.5},"MLT":{"name":"Malta","lon":14.5833,"lat":35.8333},"MOZ":{"name":"Mozambique","lon":35.0,"lat":-18.25},"BGD":{"name":"Bangladesh","lon":90.0,"lat":24.0},"CYP":{"name":"Cyprus","lon":33.0,"lat":35.0},"VGB":{"name":"Br. Virgin Isds","lon":-64.5,"lat":18.5},"STP":{"name":"Sao Tome and Principe","lon":7.0,"lat":1.0},"GEO":{"name":"Georgia","lon":43.5,"lat":42.0},"MLI":{"name":"Mali","lon":-4.0,"lat":17.0},"BIH":{"name":"Bosnia Herzegovina","lon":18.0,"lat":44.0},"UKR":{"name":"Ukraine","lon":32.0,"lat":49.0},"PRY":{"name":"Paraguay","lon":-58.0,"lat":-23.0},"GIN":{"name":"Guinea","lon":-10.0,"lat":11.0},"TZA":{"name":"United Rep. of Tanzania","lon":35.0,"lat":-6.0},"ZWE":{"name":"Zimbabwe","lon":30.0,"lat":-20.0},"MDA":{"name":"Rep. of Moldova","lon":29.0,"lat":47.0},"ZMB":{"name":"Zambia","lon":30.0,"lat":-15.0},"LVA":{"name":"Latvia","lon":25.0,"lat":57.0},"ARM":{"name":"Armenia","lon":45.0,"lat":40.0},"BLZ":{"name":"Belize","lon":-88.75,"lat":17.25},"KGZ":{"name":"Kyrgyzstan","lon":75.0,"lat":41.0},"FJI":{"name":"Fiji","lon":175.0,"lat":-18.0},"TUV":{"name":"Tuvalu","lon":178.0,"lat":-8.0},"SLV":{"name":"El Salvador","lon":-88.9167,"lat":13.8333},"UGA":{"name":"Uganda","lon":32.0,"lat":1.0},"CRI":{"name":"Costa Rica","lon":-84.0,"lat":10.0},"HND":{"name":"Honduras","lon":-86.5,"lat":15.0},"CUW":{"name":"Curaçao","lon":null,"lat":null},"SHN":{"name":"Saint Helena","lon":-5.7,"lat":-15.9333},"ABW":{"name":"Aruba","lon":-69.9667,"lat":12.5},"IRN":{"name":"Iran","lon":53.0,"lat":32.0},"LSO":{"name":"Lesotho","lon":28.5,"lat":-29.5},"BFA":{"name":"Burkina Faso","lon":-2.0,"lat":13.0},"NAM":{"name":"Namibia","lon":17.0,"lat":-22.0},"MUS":{"name":"Mauritius","lon":57.55,"lat":-20.2833},"NCL":{"name":"New Caledonia","lon":165.5,"lat":-21.5},"CUB":{"name":"Cuba","lon":-80.0,"lat":21.5},"LUX":{"name":"Luxembourg","lon":6.1667,"lat":49.75},"KEN":{"name":"Kenya","lon":38.0,"lat":1.0},"RWA":{"name":"Rwanda","lon":30.0,"lat":-2.0},"MDV":{"name":"Maldives","lon":73.0,"lat":3.25},"AIA":{"name":"Anguilla","lon":-63.1667,"lat":18.25},"KHM":{"name":"Cambodia","lon":105.0,"lat":13.0},"BMU":{"name":"Bermuda","lon":-64.75,"lat":32.3333},"MWI":{"name":"Malawi","lon":34.0,"lat":-13.5},"SXM":{"name":"Saint Maarten","lon":null,"lat":null},"BWA":{"name":"Botswana","lon":24.0,"lat":-22.0},"JOR":{"name":"Jordan","lon":36.0,"lat":31.0},"ATG":{"name":"Antigua and Barbuda","lon":-61.8,"lat":17.05},"GRD":{"name":"Grenada","lon":-61.6667,"lat":12.1167},"GMB":{"name":"Gambia","lon":-16.5667,"lat":13.4667},"VUT":{"name":"Vanuatu","lon":167.0,"lat":-16.0},"BHR":{"name":"Bahrain","lon":50.55,"lat":26.0},"ISL":{"name":"Iceland","lon":-18.0,"lat":65.0},"COK":{"name":"Cook Isds","lon":-159.7667,"lat":-21.2333},"GNB":{"name":"Guinea-Bissau","lon":-15.0,"lat":12.0},"EST":{"name":"Estonia","lon":26.0,"lat":59.0},"CPV":{"name":"Cabo Verde","lon":-24.0,"lat":16.0},"WSM":{"name":"Samoa","lon":-172.3333,"lat":-13.5833},"ASM":{"name":"American Samoa","lon":-170.0,"lat":-14.3333},"MSR":{"name":"Montserrat","lon":-62.2,"lat":16.75},"MAR":{"name":"Morocco","lon":-5.0,"lat":32.0},"TON":{"name":"Tonga","lon":-175.0,"lat":-20.0},"CAF":{"name":"Central African Rep.","lon":21.0,"lat":7.0},"BLR":{"name":"Belarus","lon":28.0,"lat":53.0},"GRL":{"name":"Greenland","lon":-40.0,"lat":72.0},"BEN":{"name":"Benin","lon":2.25,"lat":9.5},"MDG":{"name":"Madagascar","lon":47.0,"lat":-20.0}},"routes":[["CAN","USA",102279802.104],["RUS","CHN",62589755.078],["RUS","IND",52727893.91],["SAU","CHN",47910307.938],["IRQ","CHN",37030183.31],["ARE","JPN",31447434.112],["SAU","KOR",29479657.426],["SAU","JPN",28747349.249],["IRQ","IND",28105033.563],["MYS","CHN",25573734.222],["OMN","CHN",25045149.223],["ARE","CHN",22068408.683],["NLD","BEL",21637389.193],["BRA","CHN",20258438.708],["SAU","IND",19606881.973],["AGO","CHN",15334735.156],["ARE","THA",14749293.229],["USA","KOR",14224636.86],["ARE","IND",13452491.019],["USA","NLD",13036164.436],["MEX","USA",12476631.428],["ARE","KOR",11902449.379],["NOR","GBR",11689675.171],["USA","CAN",10924716.549],["USA","GBR",10610642.576],["KWT","CHN",9612844.681],["USA","DEU",8450853.0],["SAU","USA",8353719.321],["SAU","POL",8040949.127],["NOR","DEU",8028745.563],["ARE","SGP",7940523.146],["IRQ","KOR",7674606.042],["SAU","S19",7560878.969],["USA","SGP",7339511.115],["USA","FRA",7274096.759],["USA","S19",7113413.398],["LBY","ITA",6831821.646],["KWT","KOR",6642571.502],["KAZ","ITA",6492821.624],["USA","ESP",6327400.79],["BRA","USA",6229452.772],["USA","CHN",6062950.105],["VEN","USA",5882011.393],["QAT","CHN",5856634.089],["IRQ","USA",5809551.979],["SAU","MYS",5630827.027],["NOR","SWE",5569578.369],["NOR","NLD",5498876.98],["ECU","PAN",5306152.67],["AZE","ITA",5069766.291],["GUY","USA",5004956.295],["NOR","POL",4971123.868],["COL","USA",4937313.02],["KWT","JPN",4864837.67],["NGA","ESP",4771203.968],["IRQ","GRC",4599351.684],["LBY","DEU",4548230.427],["QAT","KOR",4514459.134],["KAZ","NLD",4506198.552],["GBR","DEU",4455911.22],["NGA","USA",4452259.818],["MEX","S19",4372962.668],["BRA","ESP",4296964.26],["MEX","ESP",4283901.15],["NGA","FRA",4218670.642],["IRQ","NLD",4159113.883],["USA","IND",4142387.416],["NGA","IND",4135515.918],["NOR","FIN",4052787.645],["COG","CHN",3923926.991],["KAZ","GRC",3905682.634],["COL","PAN",3879640.213],["SAU","THA",3853704.058],["USA","THA",3758363.637],["GBR","NLD",3636809.38],["AGO","IND",3513662.705],["BRA","NLD",3485736.279],["KAZ","FRA",3320053.467],["SAU","PAK",3215739.385],["QAT","SGP",3205376.422],["KWT","S19",3111656.778],["KWT","IND",3089863.52],["ARE","MYS",2998263.2],["ECU","CHN",2985294.954],["KAZ","DEU",2857520.11],["QAT","JPN",2840179.532],["USA","ITA",2818091.002],["KAZ","AUT",2724233.14],["GUY","NLD",2696960.127],["DZA","FRA",2696937.925],["LBY","GBR",2689499.19],["BRA","PRT",2603353.107],["GUY","PAN",2535611.825],["SAU","NLD",2533390.662],["NGA","IDN",2488962.745],["LBY","GRC",2464288.025],["NGA","ZAF",2463985.181],["IRQ","ITA",2419555.494],["MYS","THA",2407522.604],["KAZ","ROU",2400093.622],["ARE","S19",2382550.273],["LBY","ESP",2380790.84],["ARE","PAK",2368275.71],["RUS","HUN",2297811.481],["BRA","CHL",2262297.207],["SAU","LTU",2244803.212],["AGO","ESP",2217656.153],["SAU","SGP",2196480.839],["NGA","CIV",2173789.757],["RUS","SVK",2168190.049],["GUY","DEU",2147738.425],["ARG","CHL",2135802.606],["AUS","KOR",2125857.737],["LBY","FRA",2119380.899],["NOR","FRA",2098323.988],["SAU","ITA",2085878.54],["SAU","ESP",2077783.147],["USA","DNK",2071633.593],["IRQ","FRA",2069223.207],["MYS","AUS",2066508.325],["SAU","IDN",2053001.047],["MEX","KOR",2035383.672],["SAU","BRA",1966876.749],["NGA","ITA",1939251.783],["OMN","S19",1931565.27],["ARG","USA",1842225.388],["IDN","THA",1839304.576],["IRQ","DEU",1828531.75],["KAZ","CHN",1810148.606],["SAU","PHL",1793784.549],["USA","JPN",1790372.815],["NGA","NLD",1766628.004],["GAB","CHN",1760804.87],["VEN","IND",1758651.118],["CAN","CHN",1727064.05],["BRA","SGP",1720006.064],["DZA","ESP",1706335.822],["COL","IND",1703972.622],["AGO","IDN",1694181.307],["MEX","IND",1673011.15],["AGO","FRA",1652580.432],["BRA","KOR",1637609.796],["AGO","USA",1601057.889],["RUS","CZE",1583541.466],["MYS","BRN",1573166.47],["NGA","DEU",1538621.732],["GBR","USA",1534720.185],["USA","BRA",1507518.753],["USA","SWE",1506756.07],["LBY","USA",1490313.297],["ECU","USA",1452973.171],["KAZ","ESP",1441201.492],["TTO","USA",1429641.444],["KAZ","BGR",1427653.974],["SAU","CAN",1416599.572],["USA","PAN",1377070.765],["AZE","CZE",1354874.055],["NOR","CHN",1332288.983],["NGA","CAN",1331581.423],["GBR","SWE",1319513.054],["NGA","GBR",1301063.992],["SAU","GRC",1298866.875],["VEN","ESP",1273177.437],["GHA","CHN",1266720.123],["ARE","PHL",1218774.271],["KAZ","TUR",1217715.137],["USA","NGA",1212062.207],["BRA","MYS",1209586.713],["ARE","USA",1203473.39],["GUY","ESP",1181274.518],["USA","IRL",1150501.012],["QAT","S19",1145142.066],["KAZ","USA",1143172.644],["LBY","CHN",1138833.599],["DZA","KOR",1131637.205],["BRA","IND",1124190.989],["DZA","PRT",1121057.62],["AUS","THA",1067866.747],["SAU","DEU",1060425.069],["USA","POL",1049246.085],["GBR","CHN",1039518.247],["GAB","IDN",1037652.306],["GUY","SWE",1036494.336],["MYS","JPN",1033980.774],["ECU","PER",1030707.524],["QAT","THA",1029078.932],["KAZ","KOR",991415.186],["TCD","DEU",983332.284],["AZE","HRV",981389.031],["QAT","IND",934531.664],["LBY","NLD",929749.988],["CAN","NLD",924274.605],["AGO","BRA",907990.649],["ECU","JPN",907491.256],["RUS","AZE",906539.467],["COL","CHN",892689.775],["IRQ","ESP",889871.34],["USA","PER",885830.758],["USA","AUS",878346.91],["DZA","DEU",877281.863],["GUY","GBR",876363.322],["AUS","SGP",875579.482],["SAU","ZAF",873511.218],["NOR","ITA",860170.648],["SAU","FRA",859757.546],["IRQ","SGP",856325.88],["USA","CHE",851388.32],["GUY","BRA",851206.215],["DZA","NLD",844531.442],["AZE","DEU",841994.231],["QAT","MMR",839554.978],["DZA","IND",832907.171],["NOR","GRC",826674.943],["RUS","BRN",825495.285],["KAZ","SGP",818220.849],["USA","MYS",812487.44],["BEL","NLD",800568.491],["AGO","ZAF",791114.376],["USA","DOM",787868.065],["GNQ","CHN",778867.564],["NGA","SWE",773519.634],["NOR","LTU",769543.141],["CMR","CHN",767672.576],["GHA","USA",766800.333],["ARE","LKA",766316.511],["DZA","BRA",760715.198],["NGA","CHN",759171.553],["DZA","GBR",753815.87],["TCD","CHN",744700.015],["AUS","IDN",744433.051],["AZE","IND",730749.583],["GAB","BRA",729513.892],["VEN","CHN",728570.105],["AGO","CAN",726888.33],["SAU","EGY",720650.0],["AZE","ISR",713268.028],["NLD","DEU",711132.838],["USA","PRT",707916.379],["AZE","PRT",707222.018],["MEX","DEU",706261.826],["CAN","IND",705096.0],["CAN","ESP",700528.132],["IRQ","BGR",691370.954],["LBY","AUT",689645.741],["NGA","THA",687713.734],["RUS","NLD",674358.845],["AZE","ROU",647126.969],["GNQ","ESP",644955.2],["KAZ","CZE",642519.159],["KWT","USA",639902.52],["TCD","FRA",638192.848],["KWT","QAT",633357.316],["DZA","ITA",627488.438],["GUY","ROU",625413.096],["NGA","PER",624518.913],["DZA","LTU",620703.853],["VNM","AUS",616834.536],["IRQ","SRB",613224.133],["TUR","IND",612463.425],["GBR","FIN",607781.416],["ARE","DEU",600854.139],["LBY","THA",600186.191],["NOR","ESP",597392.145],["AGO","SGP",596452.733],["TUR","GBR",596034.11],["BRA","FRA",588815.009],["AGO","NLD",587582.402],["NGA","CHE",585807.299],["MEX","CHN",584138.654],["SEN","CHN",580627.002],["CAN","GBR",575402.342],["MYS","IND",573741.672],["QAT","MYS",572635.526],["OMN","IND",571811.215],["NOR","DNK",569962.005],["GAB","MYS",564120.04],["GBR","FRA",562276.004],["AUS","BRN",556654.714],["NGA","PRT",556156.681],["ECU","CHL",551095.07],["CMR","MYS",549298.642],["VNM","THA",544369.374],["SAU","BGR",540156.408],["GBR","LTU",539416.977],["SAU","AUT",538372.994],["OMN","KOR",525248.734],["ARG","BRA",520045.942],["USA","NIC",518374.4],["BRN","AUS",516946.562],["KAZ","SRB",516223.866],["ECU","CAN",513419.549],["CMR","NLD",510251.975],["ARE","BRN",505466.488],["EGY","GRC",501270.527],["AGO","ITA",497261.375],["BRN","THA",492216.14],["TCD","NLD",488479.632],["NOR","BGR",481198.863],["CAN","DEU",475893.024],["IRQ","PHL",474437.193],["GBR","KOR",469205.735],["AGO","GBR",467044.552],["NOR","TUR",461146.337],["BRA","PER",453209.075],["USA","LTU",432950.778],["USA","ZAF",428701.427],["NGA","TGO",422433.561],["GHA","BRA",408654.719],["NGA","POL",407763.561],["CAN","SGP",406934.363],["CIV","NLD",405681.611],["USA","FIN",401619.392],["DNK","SWE",400269.133],["NGA","SEN",399528.889],["USA","IDN",399461.517],["NGA","BRA",397091.145],["IRQ","S19",396626.113],["GBR","POL",392378.727],["LBY","SWE",391760.506],["DZA","IDN",383269.196],["AGO","MYS",382934.234],["NGA","TUR",382663.931],["COG","THA",382536.362],["USA","NOR",375157.583],["PNG","CHN",374786.344],["NGA","URY",373570.615],["OMN","JPN",373214.342],["SVK","HUN",368948.804],["LBY","BGR",366322.08],["OMN","QAT",364879.701],["NOR","PRT",362898.415],["NIC","SEN",357165.523],["NOR","ROU",357075.352],["AUS","CHN",356580.997],["MEX","ITA",356561.705],["GBR","ITA",356266.204],["AZE","GRC",353153.096],["GUY","POL",344998.166],["GHA","ZAF",339060.647],["DZA","USA",334329.462],["USA","COL",331582.184],["NOR","USA",330448.366],["ISR","NLD",329264.434],["HRV","SVK",323216.183],["CMR","ITA",322472.671],["MNG","CHN",322198.066],["GAB","NLD",317944.245],["ARE","AUS",314948.625],["SDN","MYS",314344.299],["COD","IND",313272.065],["BRN","IDN",312226.455],["LBY","ROU",312009.835],["ITA","ESP",311028.696],["BRA","DEU",308609.518],["CAN","HKG",305836.94],["GHA","ITA",305216.709],["EGY","DEU",303144.299],["SSD","CHN",299964.621],["BRA","ITA",298450.599],["KAZ","HRV",297182.917],["NGA","GIB",293090.145],["GAB","ITA",292176.038],["AUS","ARE",290759.0],["CHN","JPN",289951.377],["NOR","CAN",283213.64],["RUS","UZB",282976.613],["AZE","TUN",279670.095],["GUY","CHN",278340.288],["MYS","SGP",275564.002],["SDN","ITA",273263.256],["ARG","PER",270669.021],["ITA","TUR",268871.067],["COL","NLD",266108.761],["THA","MYS",264738.247],["KAZ","IND",261950.0],["AUS","JPN",257246.558],["COL","CIV",257227.817],["GAB","THA",256016.338],["AZE","THA",254168.919],["NGA","NOR",246603.698],["BRN","SGP",243798.781],["GNQ","ITA",243233.903],["IDN","SGP",241296.027],["AZE","GBR",239637.815],["GUY","BRB",234100.961],["BRA","THA",233788.042],["AGO","THA",232533.907],["AZE","TUR",232411.457],["BRN","IND",231417.658],["GUY","TUR",230218.943],["KAZ","GBR",230203.132],["AGO","VNM",229125.338],["NGA","KOR",228434.992],["GBR","ESP",227593.417],["GHA","IND",224353.974],["CMR","DEU",223891.041],["COG","SGP",221782.761],["BRA","ISR",215890.164],["GUY","GRC",214134.145],["PNG","KOR",210540.19],["GBR","SGP",210420.965],["GUY","SGP",209359.386],["CAN","FRA",208893.43],["TTO","PER",207096.463],["THA","CHN",206658.859],["ARG","URY",204631.644],["NGA","HRV",204376.378],["HRV","HUN",194302.345],["PNG","SGP",194226.367],["MYS","QAT",191087.864],["KAZ","BRN",184920.133],["AZE","IDN",183971.815],["COG","MYS",178620.762],["ARE","GBR",174000.8],["ECU","KOR",172357.276],["GNQ","IDN",171700.647],["GUY","SWZ",171546.904],["KWT","MYS",170772.203],["NZL","AUS",169106.164],["GUY","AUT",168458.612],["NOR","KOR",168153.628],["NGA","VNM",167215.985],["SAU","BRN",166357.318],["VEN","ITA",164315.193],["GUY","DNK",159903.255],["COL","JAM",158695.17],["USA","TUR",158632.266],["VNM","BRN",157579.157],["FRA","BRA",157129.529],["GUY","ITA",155010.247],["VNM","JPN",154279.438],["COD","CHN",154086.45],["GUY","FIN",152069.635],["EGY","IND",152065.985],["AZE","SRB",151905.175],["ESP","FRA",151787.651],["GHA","PRT",151503.285],["GUY","LCA",150396.024],["COG","ROU",146989.666],["IRQ","AUT",144399.538],["TCD","MYS",144162.725],["COG","GBR",141579.402],["COG","ITA",139614.697],["GUY","BGR",138990.882],["NGA","GRC",138083.71],["CHN","HKG",137453.452],["DNK","DEU",137147.724],["CMR","USA",136876.084],["ARE","FRA",135820.627],["NZL","KOR",134816.659],["BRA","JAM",134235.787],["LBY","MYS",133985.198],["GAB","ESP",129428.688],["PER","BRA",129275.985],["KAZ","EGY",121917.193],["KAZ","ISR",121748.009],["PAK","THA",119003.944],["AZE","IRL",118773.065],["AZE","ESP",118261.925],["GBR","BEL",117488.555],["CIV","ITA",115692.076],["DZA","AUT",113648.754],["NGA","AUS",113375.346],["LBY","AUS",112996.358],["IDN","JPN",112591.719],["MYS","IDN",112225.398],["AGO","DEU",111050.492],["ECU","IND",110557.079],["ARG","NLD",109539.547],["COL","BHS",107246.788],["AZE","NLD",106838.994],["AZE","SVK",106644.992],["AUS","MYS",106454.927],["USA","BEL",106223.271],["TUN","ITA",104811.916],["IDN","AUS",104285.459],["IDN","BRN",103531.184],["BRN","JPN",103074.073],["IDN","KOR",101846.01],["TCD","S19",101411.121],["BRN","VNM",98486.815],["ALB","ESP",98322.135],["QAT","PAK",98032.296],["CMR","FRA",97748.245],["COG","BRA",97712.151],["DZA","AUS",96921.278],["DNK","NLD",96466.519],["LBY","DNK",96393.129],["ARG","MYS",96074.362],["AZE","URY",95682.195],["IDN","MYS",94934.346],["CAN","KOR",94445.783],["VNM","SGP",94420.14],["CIV","CAN",94334.576],["DZA","ZAF",93734.686],["IND","QAT",92949.24],["AGO","GIB",92885.257],["SDN","SGP",92450.056],["CIV","ZAF",92328.478],["GNQ","FRA",91186.352],["TKM","AZE",90824.817],["GBR","BRA",90458.425],["COG","NLD",90246.283],["CMR","GBR",90108.953],["CIV","BRA",89960.307],["PHL","THA",89392.156],["GUY","FRA",89328.834],["KAZ","AZE",89209.926],["KAZ","URY",89046.359],["COG","IND",88551.331],["AZE","FRA",88203.847],["DEU","NLD",88113.379],["SSD","SGP",88109.897],["NER","CHN",87603.732],["ARE","ITA",87183.295],["COL","PER",87165.524],["IDN","CHN",87097.493],["SEN","NLD",86903.977],["EGY","BGR",86245.344],["NOR","HRV",84812.674],["LBY","IND",84799.829],["NGA","COL",84784.165],["NOR","AUT",84730.667],["NOR","S19",84406.071],["KAZ","POL",84273.464],["OMN","MYS",83878.154],["SGP","QAT",83846.452],["ARG","BOL",83482.546],["POL","DEU",83323.999],["GHA","ESP",82253.908],["GRC","ZAF",82215.322],["BRA","ARE",81463.523],["USA","URY",81306.172],["EGY","ARE",81167.0],["IRQ","EGY",80630.0],["AZE","BGR",79913.226],["NZL","SGP",79658.452],["NZL","CHN",79640.176],["MYS","ITA",79488.694],["GNQ","GBR",79415.108],["NOR","SVK",79138.996],["BRA","IDN",78729.593],["AGO","HRV",78379.253],["TCD","USA",78216.077],["AGO","ISR",78189.282],["GTM","USA",78046.353],["AZE","VNM",77885.766],["SGP","IND",77583.436],["RUS","BRA",77537.044],["GNQ","NLD",77131.164],["GHA","BGR",76628.587],["SEN","ESP",76568.827],["ITA","QAT",76556.952],["FRA","BEL",76470.04],["TUN","BGR",75987.515],["GNQ","KOR",75839.401],["NER","TGO",75709.829],["NER","FRA",75621.576],["ESP","SVN",75433.02],["SEN","USA",75146.73],["NGA","ISR",74797.785],["ARE","IDN",74475.644],["GUY","SAU",73354.953],["KAZ","CHE",70907.532],["QAT","BRN",70325.08],["PHL","BRN",70282.465],["BRN","MYS",70036.225],["COD","BRA",69176.124],["TTO","BEL",68635.995],["GUY","SVK",67243.632],["BRA","AUS",66466.808],["GBR","NOR",66157.162],["LBY","HRV",65482.908],["COL","PHL",65460.896],["DZA","POL",64754.728],["TLS","THA",64154.68],["GAB","USA",64129.473],["AGO","PRT",63973.515],["LBY","PRT",63441.5],["NOR","CZE",63292.811],["JPN","PHL",63225.7],["GBR","DNK",63049.894],["LBR","AUS",62375.522],["MLT","ESP",62341.573],["COD","FRA",62030.86],["MEX","JPN",61938.202],["PNG","IDN",58599.407],["HUN","SVK",58340.332],["LBY","SRB",57631.722],["LBY","CHE",57495.886],["AZE","POL",57363.558],["MYS","GBR",57362.07],["KAZ","SVK",57221.545],["KOR","IND",56769.173],["ESP","MLT",56415.995],["GBR","CAN",55825.536],["BRA","LCA",55566.0],["SWE","QAT",55430.271],["ARG","PAN",55083.888],["DNK","FIN",54744.155],["OMN","THA",54203.229],["CIV","DEU",53882.331],["NOR","IDN",53063.327],["DZA","CHE",52703.588],["CHN","SGP",51857.632],["LBR","GBR",51686.364],["ESP","QAT",51660.73],["SEN","DEU",51601.709],["USA","AUT",51349.576],["KAZ","BHS",51010.295],["BRA","GBR",50461.356],["GNQ","THA",50298.358],["TUN","GBR",50138.766],["TKM","UZB",49749.069],["DZA","GRC",49682.417],["CAN","ROU",49017.321],["RUS","MYS",48478.899],["BRA","QAT",47982.952],["DZA","BEL",47949.106],["GHA","DEU",47933.131],["ZAF","GBR",47932.49],["AZE","AUT",47903.691],["ARG","AUS",47551.452],["ECU","SGP",47514.454],["TUN","CHE",47495.018],["TUN","TUR",47386.429],["NZL","THA",47319.262],["SAU","HRV",47172.573],["GUY","COL",46910.862],["PAK","BRN",46079.333],["PER","USA",45768.209],["ITA","DEU",45038.407],["CIV","GRC",44936.725],["GAB","DEU",44625.308],["CIV","SWE",44548.935],["MEX","CAN",44388.966],["CHN","IDN",43944.757],["CIV","ROU",43518.604],["ARE","NLD",42938.493],["NGA","BEL",42917.96],["THA","SGP",42881.574],["GHA","NLD",42369.132],["MOZ","KOR",40809.174],["ESP","ITA",40438.547],["TUN","DEU",39477.924],["VNM","MYS",39426.618],["MYS","BGD",38908.831],["ESP","HRV",38752.707],["QAT","PHL",38389.412],["CAN","BRN",37212.768],["GAB","ROU",37082.238],["EGY","TUR",37048.0],["GUY","CZE",36860.721],["COL","CAN",36443.349],["CIV","FRA",36393.517],["NLD","QAT",36125.116],["TUN","AUT",35967.337],["NGA","SGP",35888.66],["AZE","AUS",35524.953],["CYP","NLD",34591.822],["TKM","GRC",34340.859],["LBY","SGP",34019.531],["USA","VNM",33346.587],["FRA","ESP",32335.831],["PAN","SGP",32312.48],["AUS","NLD",32193.989],["GRC","TUR",32165.626],["PHL","KOR",32158.504],["SEN","ITA",32121.889],["MEX","PER",31454.033],["PRT","QAT",30555.268],["EGY","ITA",30159.535],["GNQ","DEU",30126.518],["GBR","QAT",29941.422],["DNK","SGP",29750.019],["MYS","VNM",29720.269],["KAZ","UZB",28702.864],["NGA","MYS",28431.012],["ESP","IRL",28369.797],["ISR","AUT",28044.003],["MLT","BRA",28014.98],["MYS","KOR",27199.927],["NLD","BRA",26493.104],["USA","SVK",26381.493],["GUY","HRV",25865.202],["LBY","NOR",25538.191],["MYS","PHL",25127.632],["GHA","AUT",25042.572],["PAK","MYS",24693.263],["GUY","BHS",24055.485],["KWT","EGY",23900.0],["AUS","FRA",23730.858],["COL","ITA",23299.827],["BRN","PHL",22556.226],["MOZ","CHN",22309.043],["TUN","NLD",22298.071],["DEU","SWE",22193.986],["PAK","SGP",19910.999],["THA","BRN",19809.636],["NER","SGP",19344.156],["NOR","SGP",19143.121],["GNQ","IND",19122.476],["VNM","CHN",18904.964],["BRA","AUT",18511.266],["MOZ","ARE",18445.732],["NOR","BEL",18382.622],["KWT","SGP",18113.19],["NER","MYS",17942.854],["CAN","JPN",17897.563],["ARG","CHN",17790.061],["LBY","SVK",17788.278],["IRL","QAT",17670.845],["NLD","GBR",17499.07],["DNK","BEL",17485.446],["ITA","AUT",17186.337],["EGY","FRA",16757.962],["ZAF","QAT",16738.17],["CHN","MYS",16411.922],["URY","KOR",16366.311],["GBR","MYS",16333.048],["COG","FRA",15824.772],["ITA","FRA",15654.651],["USA","PAK",15517.807],["COL","BRN",15480.688],["ITA","ISR",15214.292],["TUR","NLD",15171.899],["VGB","BOL",15096.95],["KWT","THA",14369.17],["DEU","ITA",13818.612],["BRB","JAM",13633.48],["IRQ","MYS",13465.087],["DNK","FRA",12959.926],["ITA","BGR",12937.472],["TUN","ESP",12086.291],["ZAF","CHN",11742.517],["NZL","IDN",11630.794],["GRC","ITA",10577.859],["CHL","NLD",10113.086],["ALB","ITA",10112.894],["CHN","KOR",9878.91],["NLD","USA",9579.52],["SSD","JPN",9115.509],["KAZ","QAT",7422.167],["KAZ","RUS",7246.048],["RUS","DEU",7236.964],["FRA","USA",7100.552],["GRC","QAT",7099.584],["MLT","QAT",6379.371],["STP","PAK",6308.475],["SEN","GIB",6160.682],["IDN","VNM",6052.61],["ZAF","BRA",6035.737],["DEU","QAT",5997.456],["TUN","QAT",5928.077],["VEN","POL",5860.742],["RUS","GEO",5843.774],["SEN","MLI",5294.916],["ROU","SRB",5122.073],["BIH","SRB",4664.39],["PER","BOL",4613.53],["BEL","QAT",4579.004],["HRV","ITA",3874.662],["TUN","SGP",3309.086],["ZAF","SGP",3258.72],["AUT","ITA",3199.774],["HUN","UKR",3154.545],["FRA","IRL",3004.429],["PRY","BOL",2780.081],["COL","QAT",2747.72],["FRA","CHE",2357.06],["SGP","THA",2310.928],["KWT","PAK",2159.39],["USA","QAT",1992.711],["HUN","SRB",1745.909],["FRA","NLD",1580.734],["BOL","BRA",1564.924],["NLD","FRA",1543.558],["TUN","FRA",1503.933],["HUN","HRV",1501.346],["FRA","DEU",1498.601],["ESP","PRT",1482.671],["DEU","AUT",1420.905],["TUN","GRC",1280.801],["SEN","GIN",1220.731],["FIN","QAT",1189.214],["TZA","COD",1135.654],["DEU","ESP",1111.425],["FRA","AUT",956.119],["PER","ECU",908.904],["FRA","ITA",900.44],["DEU","BEL",777.89],["ZAF","ZWE",740.6],["NLD","SWE",642.812],["SEN","GBR",638.328],["SVK","AUT",630.064],["MDA","ROU",610.708],["KAZ","MLT",504.922],["AZE","UZB",492.605],["ZAF","ZMB",480.832],["GBR","IRL",453.188],["LVA","LTU",437.241],["ITA","NLD",414.077],["BRA","COL",405.6],["BEL","FRA",322.067],["RUS","ARM",285.129],["KOR","GTM",252.214],["GTM","BLZ",240.012],["KAZ","KGZ",166.427],["PRT","ESP",159.663],["SWE","NOR",158.124],["TZA","ZMB",153.819],["USA","GTM",130.63],["LBY","TUN",127.177],["ZAF","MOZ",110.235],["JPN","SGP",105.593],["UKR","ROU",98.59],["SGP","MYS",91.4],["ITA","PRT",84.917],["SVN","HUN",71.84],["IRL","GBR",70.044],["FJI","TUV",69.694],["ESP","NLD",64.968],["CHN","FJI",60.204],["CHN","NZL",58.82],["ISR","GRC",57.61],["USA","ISR",54.263],["IND","SLV",43.523],["ITA","ZAF",43.026],["SGP","UGA",42.485],["DNK","GBR",40.616],["USA","CRI",39.12],["POL","USA",37.736],["IND","LKA",35.656],["IND","GTM",34.85],["USA","HND",34.834],["USA","CUW",33.094],["CZE","BEL",32.163],["ALB","GRC",30.745],["SWE","CHE",28.105],["ZAF","COD",28.02],["NLD","CYP",27.365],["QAT","NLD",26.611],["USA","GRC",23.1],["ZAF","SHN",22.481],["USA","ABW",21.744],["IND","NZL",21.517],["IRN","UZB",20.993],["HKG","USA",20.963],["ESP","COL",20.464],["IRQ","THA",19.334],["AUS","DNK",19.302],["AUS","PNG",19.097],["ARE","MOZ",18.423],["ZAF","LSO",17.886],["ROU","UKR",17.25],["GTM","NIC",16.589],["USA","CHL",16.278],["ZAF","LBR",15.95],["ARE","BFA",15.634],["USA","SAU",15.047],["ESP","BEL",14.807],["LVA","UKR",14.46],["IRQ","UZB",13.212],["USA","KWT",12.5],["GBR","ISR",11.497],["USA","BHS",11.304],["USA","JAM",10.961],["BEL","ESP",10.733],["CZE","SVK",10.122],["NAM","PRT",10.071],["ZAF","MUS",10.05],["ZAF","NAM",9.72],["AUS","NZL",9.298],["AUS","NCL",8.876],["FRA","PER",8.738],["CZE","MDA",8.399],["DEU","FRA",8.331],["ZAF","TZA",8.135],["CHN","CRI",8.065],["ESP","ECU",7.993],["ESP","CUB",7.785],["USA","ARE",7.431],["FRA","MDA",7.056],["USA","NZL",6.95],["ITA","USA",6.838],["DEU","BRA",6.811],["USA","DZA",6.8],["ZAF","AGO",6.761],["USA","GUY",6.638],["BEL","CZE",6.423],["NLD","DNK",6.16],["POL","CZE",6.1],["USA","SLV",5.876],["USA","LBR",5.777],["NLD","LTU",5.419],["NLD","LUX",5.394],["GUY","CAN",5.264],["POL","GBR",5.081],["ITA","UGA",5.02],["NAM","NOR",4.936],["CHN","GTM",4.911],["DEU","LUX",4.894],["KEN","RWA",4.746],["QAT","FRA",4.478],["ESP","CRI",4.222],["POL","CAN",4.217],["GBR","AGO",4.177],["IRL","USA",4.083],["DEU","IRL",3.983],["JPN","BRA",3.957],["NAM","FRA",3.945],["AUT","HUN",3.794],["ESP","MEX",3.79],["NLD","SVN",3.771],["ITA","GBR",3.69],["ESP","THA",3.682],["ESP","ARE",3.635],["LKA","MDV",3.432],["DNK","NOR",3.399],["ITA","HUN",3.396],["DOM","AIA",3.365],["COL","ESP",3.355],["QAT","USA",3.251],["FRA","GBR",3.214],["PRT","MOZ",3.16],["ESP","DEU",3.13],["THA","KHM",3.099],["ARE","BEL",2.995],["FRA","NOR",2.984],["ESP","AUS",2.897],["USA","BMU",2.788],["ITA","CZE",2.731],["ESP","MDV",2.574],["CHN","MWI",2.551],["NLD","ITA",2.511],["DNK","UGA",2.484],["USA","TTO",2.304],["CAN","SVK",2.261],["NLD","KAZ",2.218],["SWE","NZL",2.176],["GBR","CYP",2.139],["KWT","NLD",2.11],["DEU","MOZ",2.077],["ECU","COL",2.012],["ESP","BRA",1.947],["KWT","KAZ",1.912],["SWE","CAN",1.893],["ZAF","SWZ",1.892],["ITA","SVK",1.834],["NLD","BGR",1.808],["CHN","ZMB",1.805],["CHN","FRA",1.781],["ISR","SLV",1.769],["SGP","BGD",1.761],["SGP","IDN",1.76],["NLD","SXM",1.745],["NLD","ZAF",1.732],["NLD","GEO",1.724],["ESP","PER",1.704],["CHN","ZWE",1.637],["MYS","NLD",1.603],["ALB","CHN",1.582],["ZAF","BWA",1.548],["FRA","GRC",1.521],["POL","TZA",1.488],["CHE","POL",1.451],["PRT","AGO",1.45],["SGP","JOR",1.347],["POL","LVA",1.329],["S19","DEU",1.319],["CZE","DEU",1.318],["NAM","GRC",1.299],["ITA","JPN",1.295],["JPN","IDN",1.285],["SGP","ESP",1.257],["USA","ATG",1.19],["SGP","PNG",1.187],["MYS","SWE",1.136],["FRA","HUN",1.132],["BRA","DOM",1.11],["UGA","COD",1.088],["POL","UKR",1.069],["NLD","SVK",1.047],["JAM","GRD",1.008],["BEL","CIV",0.972],["CAN","NAM",0.962],["TGO","ESP",0.916],["DNK","GHA",0.913],["CZE","BGR",0.91],["JPN","CRI",0.896],["ITA","IDN",0.882],["OMN","CAN",0.826],["GMB","GIN",0.812],["GBR","GUY",0.81],["USA","MEX",0.806],["JPN","CAN",0.794],["USA","AGO",0.78],["BEL","CHE",0.767],["ZAF","MWI",0.764],["BEL","ROU",0.758],["ZAF","NLD",0.75],["SGP","KOR",0.739],["ARE","CAN",0.719],["ZAF","VUT",0.709],["BEL","LUX",0.705],["IND","CHN",0.685],["NAM","GBR",0.675],["CHN","COL",0.664],["ESP","SGP",0.658],["KOR","NLD",0.63],["FRA","MOZ",0.613],["GAB","BEL",0.602],["GAB","FRA",0.594],["CAN","IDN",0.593],["CAN","PER",0.585],["CHN","KEN",0.582],["TGO","NLD",0.569],["NLD","KOR",0.565],["JAM","TTO",0.551],["ARE","MWI",0.518],["CHN","LKA",0.508],["SGP","NLD",0.501],["SEN","KOR",0.501],["NLD","HRV",0.498],["PAK","HRV",0.489],["PER","COL",0.48],["SWE","USA",0.473],["JOR","SWE",0.473],["TUR","BGR",0.47],["IND","NLD",0.462],["HKG","LKA",0.453],["ZAF","KOR",0.452],["AUT","SVN",0.451],["BHR","BEL",0.444],["QAT","CAN",0.442],["ITA","CAN",0.439],["DEU","SVN",0.438],["THA","JPN",0.434],["USA","HRV",0.431],["PHL","NLD",0.423],["SVN","HRV",0.409],["ITA","HRV",0.4],["CUW","NLD",0.387],["BHR","CHN",0.386],["ISR","SVK",0.378],["NLD","LVA",0.37],["THA","NLD",0.365],["NAM","BLZ",0.363],["FRA","KHM",0.356],["GBR","CZE",0.341],["DEU","IDN",0.34],["CHN","CAN",0.327],["DEU","CAN",0.324],["DNK","ISL",0.324],["CHN","TZA",0.322],["NAM","NLD",0.315],["ESP","ARG",0.31],["USA","ROU",0.306],["NZL","COK",0.306],["AUS","FJI",0.298],["PER","SWE",0.284],["SWE","KEN",0.282],["GMB","GNB",0.282],["SLV","BEL",0.278],["AGO","BEL",0.275],["ESP","KOR",0.267],["BEL","KOR",0.265],["CHE","BRA",0.264],["USA","SRB",0.263],["CHE","THA",0.26],["BEL","PHL",0.255],["BRA","NOR",0.248],["NLD","PRT",0.246],["CIV","ESP",0.246],["BEL","USA",0.243],["BRA","PRY",0.237],["OMN","NLD",0.236],["ARG","KOR",0.233],["EST","LVA",0.231],["FRA","LUX",0.229],["NLD","BHS",0.228],["PRT","CPV",0.224],["USA","ECU",0.22],["JPN","BEL",0.22],["NAM","MOZ",0.217],["AUS","IND",0.213],["TUR","SGP",0.207],["SVN","NLD",0.206],["PER","ESP",0.205],["MUS","SGP",0.203],["OMN","BEL",0.196],["SGP","USA",0.193],["BRB","SWE",0.189],["TTO","GRD",0.187],["WSM","ASM",0.182],["TUR","CAN",0.18],["CHN","DNK",0.178],["CIV","BEL",0.174],["ITA","NAM",0.17],["HRV","SVN",0.168],["USA","ISL",0.164],["JPN","KOR",0.157],["CZE","AUT",0.154],["ATG","MSR",0.154],["GNQ","SGP",0.151],["FRA","POL",0.146],["JPN","PER",0.145],["POL","NLD",0.144],["FIN","GBR",0.137],["THA","USA",0.134],["MAR","NLD",0.123],["NER","UKR",0.121],["FRA","CAN",0.116],["NLD","MLT",0.115],["POL","SVK",0.114],["URY","BEL",0.114],["S19","IDN",0.11],["SEN","IND",0.107],["CAN","BEL",0.106],["CZE","NLD",0.103],["VNM","BEL",0.103],["ARE","KAZ",0.1],["KWT","BHR",0.099],["GIB","ESP",0.098],["JPN","ZWE",0.095],["NZL","TON",0.095],["ISL","SWE",0.095],["BEL","GBR",0.092],["HUN","SVN",0.092],["CHL","BEL",0.092],["USA","MLT",0.089],["THA","GBR",0.086],["ARE","CAF",0.082],["PER","BEL",0.081],["ABW","NLD",0.081],["MEX","GTM",0.079],["LVA","EST",0.076],["FRA","ARE",0.075],["CAN","AGO",0.072],["ISR","BEL",0.072],["CHE","DEU",0.069],["ISR","FRA",0.069],["JPN","MLT",0.067],["POL","BLR",0.065],["SVK","CZE",0.065],["NAM","DEU",0.065],["EST","EGY",0.065],["FRA","CIV",0.064],["DEU","CZE",0.063],["ESP","GBR",0.063],["SVN","USA",0.063],["BHR","FRA",0.061],["NER","COG",0.06],["THA","DEU",0.059],["GBR","DOM",0.059],["EGY","NLD",0.058],["TUR","BEL",0.055],["IND","BEL",0.053],["HKG","THA",0.053],["USA","GRD",0.052],["PRT","NLD",0.052],["AUS","CAN",0.052],["DEU","GTM",0.051],["FIN","CAN",0.051],["KOR","MNG",0.05],["DEU","SGP",0.05],["NER","BFA",0.05],["BFA","CHN",0.05],["IND","IDN",0.047],["AUT","ISL",0.046],["BRA","ZAF",0.044],["LUX","NLD",0.043],["GBR","GRD",0.042],["KOR","SGP",0.041],["NLD","LKA",0.041],["CHE","BEL",0.04],["ITA","DOM",0.037],["THA","S19",0.036],["NLD","EST",0.035],["LUX","ITA",0.035],["CHN","BEL",0.032],["FRA","IND",0.032],["NER","S19",0.03],["SGP","FRA",0.028],["SWZ","MOZ",0.028],["CHN","NLD",0.027],["GBR","ZAF",0.026],["BEL","SGP",0.024],["THA","AUS",0.024],["CUW","MSR",0.024],["NCL","BEL",0.024],["CUB","CAN",0.024],["NLD","ROU",0.022],["FRA","AGO",0.022],["AZE","BEL",0.022],["SEN","FRA",0.022],["IRL","CAN",0.021],["NAM","BEL",0.019],["NAM","ZAF",0.018],["NLD","CAN",0.017],["CZE","FIN",0.016],["CHE","CZE",0.016],["CZE","TKM",0.015],["NER","NLD",0.015],["GRL","DNK",0.015],["FRA","HRV",0.014],["CAN","HUN",0.011],["NLD","NOR",0.011],["CHE","DNK",0.011],["PNG","BEL",0.011],["IND","IRL",0.01],["NOR","THA",0.01],["HUN","USA",0.01],["PHL","SGP",0.01],["HKG","SGP",0.01],["ZMB","ZAF",0.01],["THA","CAN",0.009],["ESP","CZE",0.009],["IND","FRA",0.008],["THA","KOR",0.008],["SRB","ITA",0.008],["BEN","DNK",0.008],["HRV","CAN",0.007],["ECU","NOR",0.006],["LBR","NLD",0.006],["NLD","COL",0.005],["NLD","FIN",0.005],["THA","ARE",0.005],["FRA","SGP",0.005],["ZAF","USA",0.005],["CIV","COG",0.005],["CIV","POL",0.005],["TUR","ZAF",0.005],["ZMB","DEU",0.005],["IND","NAM",0.004],["NLD","BRN",0.004],["SGP","PAN",0.004],["ZAF","BEL",0.004],["ZAF","DNK",0.004],["PER","NOR",0.004],["GRD","CAN",0.004],["CAN","FIN",0.003],["NLD","AUS",0.003],["BRA","BEL",0.003],["NGA","HUN",0.003],["LTU","DNK",0.003],["BEL","JPN",0.002],["BEL","MEX",0.002],["BEL","TUR",0.002],["POL","CHE",0.002],["JOR","NLD",0.002],["MDG","BEL",0.002],["CHN","WSM",0.001],["IND","CAN",0.001],["NLD","PAK",0.001],["THA","BEL",0.001],["SGP","BEL",0.001],["LBY","BEL",0.001],["ESP","CAN",0.001],["AUT","NLD",0.001],["IDN","BEL",0.001],["CIV","SGP",0.001],["MMR","THA",0.001],["CMR","BEL",0.001],["HKG","NLD",0.001],["NAM","SDN",0.001],["MUS","BEL",0.001]],"communities":{"Louvain":{"modularity":0.3967975810072274,"communities":[["AUT","AZE","BEL","BGR","BHR","BIH","BWA","CHE","CIV","CYP","CZE","DEU","DZA","EGY","FIN","FRA","GBR","GIB","GIN","GMB","GNB","GRC","HRV","IDN","ISR","ITA","KAZ","KGZ","LBY","LSO","LUX","MAR","MDA","MDG","MLI","MUS","NAM","NER","NGA","NLD","NOR","ROU","SDN","SEN","SHN","SRB","SWE","SXM","TCD","TGO","TKM","TUN","TUR","URY","VUT","ZAF","ZMB","ZWE"],["ABW","AIA","ALB","ARG","ATG","BEN","BHS","BLZ","BMU","BOL","BRB","CAN","CHL","COL","CRI","CUB","CUW","DNK","DOM","ECU","ESP","GNQ","GRD","GRL","GTM","GUY","HKG","HND","IRL","ISL","JAM","LCA","MEX","MLT","MSR","NIC","PAN","PER","PRY","SVN","SWZ","TTO","USA","VEN","VGB"],["ARE","AUS","BFA","BLR","BRN","CAF","COK","EST","JOR","JPN","KHM","KOR","KWT","LBR","LKA","LTU","LVA","MDV","MMR","MOZ","NCL","NZL","PAK","PHL","POL","QAT","S19","SAU","SGP","STP","THA","TLS","TON","UGA","VNM"],["AGO","ARM","BGD","BRA","CHN","CMR","COD","COG","CPV","GAB","GEO","GHA","HUN","IND","IRN","IRQ","MNG","MWI","MYS","OMN","PNG","PRT","RUS","SLV","SSD","SVK","TZA","UKR","UZB"],["ASM","WSM"],["FJI","TUV"],["KEN","RWA"]]},"Girvan-Newman":{"modularity":0.028840968236428215,"communities":[["ABW","AGO","AIA","ATG","AUS","AUT","AZE","BEL","BGD","BGR","BHR","BHS","BLR","BMU","BRA","BRN","CAN","CHE","CIV","CMR","COG","COL","CPV","CUB","CUW","CYP","DEU","DOM","DZA","ECU","ESP","FRA","GAB","GBR","GHA","GNQ","GRC","GUY","HND","HRV","IDN","IND","IRL","IRQ","ISR","ITA","JOR","JPN","KAZ","KGZ","KHM","KOR","KWT","LBY","LCA","LTU","LUX","MAR","MDG","MEX","MLT","MMR","MSR","MYS","NCL","NGA","NLD","NOR","OMN","PAN","PHL","PNG","POL","PRT","QAT","S19","SAU","SDN","SGP","SLV","SVK","SWE","SXM","TCD","THA","TLS","TUN","TUR","URY","USA","VEN","VNM"],["ALB","ASM","BEN","CHN","COK","CRI","DNK","FJI","GRL","ISL","KEN","MNG","NER","NZL","RWA","SSD","TGO","TON","TUV","WSM"],["BLZ","BWA","COD","GTM","LBR","LSO","MOZ","MUS","MWI","NAM","SHN","SWZ","TZA","UGA","VUT","ZAF","ZMB","ZWE"],["ARM","BIH","CZE","EST","FIN","GEO","HUN","IRN","LVA","MDA","ROU","RUS","SRB","SVN","TKM","UKR","UZB"],["ARE","BFA","CAF","EGY","HKG","LKA","MDV","PAK","STP"],["GIB","GIN","GMB","GNB","MLI","NIC","SEN"],["ARG","BOL","CHL","PER","PRY","VGB"],["BRB","GRD","JAM","TTO"]]},"InfoMap":{"modularity":0.248477920300876,"communities":[["ALB","ARG","AUT","AZE","BGR","BIH","BOL","BRA","BWA","CHL","CIV","CPV","CUB","CZE","DZA","EGY","ESP","FRA","GHA","GIB","GNQ","GRC","IRL","ISL","ISR","ITA","KAZ","KGZ","LBY","LSO","MDA","MLT","MUS","NAM","NER","NGA","PER","PRT","PRY","ROU","SDN","SHN","SRB","TGO","TUN","TUR","URY","VGB","VUT","ZAF","ZMB","ZWE"],["ARE","AUS","BFA","BGD","BRN","CAF","CHN","COG","COK","CRI","GAB","IDN","JPN","KHM","MNG","MWI","MYS","NZL","OMN","PAK","PHL","SSD","STP","THA","TLS","TON","VNM"],["BEN","BLR","CHE","DEU","DNK","EST","FIN","GBR","GRL","JOR","LBR","LTU","LUX","LVA","NOR","POL","S19","SWE","TCD"],["ABW","BLZ","BMU","CAN","CUW","GTM","HKG","HND","MEX","TTO","USA","VEN"],["COD","IND","KOR","MMR","QAT","SGP","SLV","TZA","UGA"],["BHS","COL","ECU","GUY","LCA","MOZ","PAN","SWZ"],["BEL","CYP","MAR","MDG","NCL","NLD","SXM"],["ARM","GEO","IRN","RUS","TKM","UZB"],["GIN","GMB","GNB","MLI","NIC","SEN"],["HRV","HUN","SVK","SVN","UKR"],["BRB","GRD","JAM"],["AIA","DOM"],["ASM","WSM"],["ATG","MSR"],["BHR","KWT"],["FJI","TUV"],["KEN","RWA"],["LKA","MDV"],["AGO"],["CMR"],["IRQ"],["PNG"],["SAU"]]}}}</script>
 
     <script>
-        // Use localhost:8080 if pointing to local server API
-        const API_URL = 'http://127.0.0.1:8080';
+        const CASE_STUDY = JSON.parse(document.getElementById('caseStudy').textContent);
+
+        // Colors of the largest communities. The remaining ones share a neutral gray; the number
+        // drawn on each country identifies its community without relying on color alone:
+        const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
+        const OTHER_COLOR = '#b5b5b5';
+        const COUNTRY_COLOR = 'rgba(211, 47, 47, 0.8)';
+        const ROUTE_COLOR = 'rgba(30, 136, 229, 0.4)';
+
+        const $ = id => document.getElementById(id);
+        let current = CASE_STUDY;
+        let lastRequest = 0;
+
+        const formatValue = thousands => thousands >= 1e6
+            ? (thousands / 1e6).toFixed(1) + ' mil M USD'
+            : (thousands / 1e3).toFixed(1) + ' M USD';
+
+        function setStatus(text, isError = false) {
+            $('status').textContent = text;
+            $('status').className = isError ? 'error' : '';
+        }
+
+        function fillTable(rows) {
+            $('panelTable').replaceChildren(...rows.map(({ color, cells }) => {
+                const row = document.createElement('tr');
+                cells.forEach((text, i) => {
+                    const cell = row.insertCell();
+                    if (i === 0 && color) {
+                        const dot = document.createElement('span');
+                        dot.className = 'dot';
+                        dot.style.background = color;
+                        cell.append(dot);
+                    }
+                    cell.append(text);
+                });
+                return row;
+            }));
+        }
+
+        function draw() {
+            const { countries, routes } = current;
+            const topN = Math.min(Math.max(parseInt($('topN').value) || 100, 1), routes.length);
+            $('topN').value = topN;
+            $('topN').max = routes.length;
+
+            // Total exports of each country in the selected routes (already sorted by value):
+            const exportsByCountry = new Map();
+            const lineLon = [], lineLat = [];
+            for (const [from, to, value] of routes.slice(0, topN)) {
+                exportsByCountry.set(from, (exportsByCountry.get(from) || 0) + value);
+                if (!exportsByCountry.has(to)) exportsByCountry.set(to, 0);
+                const a = countries[from], b = countries[to];
+                if (a.lon !== null && b.lon !== null) {
+                    lineLon.push(a.lon, b.lon, null);
+                    lineLat.push(a.lat, b.lat, null);
+                }
+            }
+            const ranking = [...exportsByCountry].sort((a, b) => b[1] - a[1]);
+            const shown = ranking.filter(([iso]) => countries[iso].lon !== null);
+
+            const partition = current.communities?.[$('algorithm').value];
+            const communityOf = {};
+            partition?.communities.forEach((members, i) => members.forEach(iso => communityOf[iso] = i));
+            const colorOf = i => PALETTE[i] ?? OTHER_COLOR;
+
+            Plotly.react('map', [{
+                type: 'scattergeo', mode: 'lines', lon: lineLon, lat: lineLat, hoverinfo: 'none',
+                line: { width: 0.8, color: ROUTE_COLOR }
+            }, {
+                type: 'scattergeo', mode: partition ? 'markers+text' : 'markers',
+                lon: shown.map(([iso]) => countries[iso].lon),
+                lat: shown.map(([iso]) => countries[iso].lat),
+                text: shown.map(([iso]) => partition ? String(communityOf[iso] + 1) : ''),
+                textposition: 'top center',
+                textfont: { size: 11, color: '#191919' },
+                hovertext: shown.map(([iso, value]) => `<b>${countries[iso].name}</b><br>Exporta: ${formatValue(value)}`
+                    + (partition ? `<br>Comunidad ${communityOf[iso] + 1}` : '')),
+                hoverinfo: 'text',
+                marker: {
+                    size: shown.map(([, value]) => Math.max(value, 1)), // Plotly hides the markers of size 0.
+                    sizemode: 'area',
+                    sizeref: 2 * Math.max(...ranking.map(([, value]) => value)) / 32 ** 2,
+                    sizemin: 4,
+                    opacity: 0.9,
+                    color: partition ? shown.map(([iso]) => colorOf(communityOf[iso])) : COUNTRY_COLOR,
+                    line: { width: 1, color: '#ffffff' }
+                }
+            }], {
+                title: { text: `${current.title}: ${topN} rutas principales`, font: { size: 16 } },
+                showlegend: false,
+                geo: {
+                    showland: true, landcolor: 'rgb(243, 243, 243)',
+                    showcountries: true, countrycolor: 'rgb(204, 204, 204)', coastlinecolor: 'rgb(180, 180, 180)',
+                    showocean: true, oceancolor: 'rgb(230, 240, 255)',
+                    projection: { type: 'equirectangular' }
+                },
+                margin: { l: 0, r: 0, t: 45, b: 0 }
+            }, { responsive: true });
+
+            $('panelTable').className = partition ? 'communities' : '';
+            if (partition) {
+                $('panelTitle').textContent = `${partition.communities.length} comunidades`;
+                $('panelNote').textContent = `Modularidad: ${partition.modularity.toFixed(3)}. `
+                    + 'Calculadas con la red completa, no solo con las rutas visibles.';
+                fillTable(partition.communities.map((members, i) =>
+                    ({ color: colorOf(i), cells: [String(i + 1), members.join(', ')] })));
+            } else {
+                $('panelTitle').textContent = 'Mayores exportadores';
+                $('panelNote').textContent = 'Suma de las rutas visibles.';
+                fillTable(ranking.filter(([, value]) => value > 0).slice(0, 15)
+                    .map(([iso, value]) => ({ cells: [countries[iso].name, formatValue(value)] })));
+            }
+        }
+
+        function show(data) {
+            current = data;
+            // Communities are only calculated for the case study:
+            $('colorControl').hidden = !data.communities;
+            $('colorControl').style.display = data.communities ? '' : 'none';
+            draw();
+        }
+
+        async function selectProduct() {
+            const year = $('year').value, product = $('product').value;
+            const request = ++lastRequest;
+            if (Number(year) === CASE_STUDY.year && Number(product) === CASE_STUDY.product) {
+                setStatus('');
+                show(CASE_STUDY);
+                return;
+            }
+            setStatus('Generando mapa...');
+            try {
+                const response = await fetch(`/api/routes?year=${year}&product=${product}`);
+                const data = await response.json();
+                if (request !== lastRequest) return; // Another product was selected meanwhile.
+                if (!response.ok) throw new Error(data.error);
+                setStatus('');
+                show(data);
+            } catch (error) {
+                if (request === lastRequest) setStatus('Error: ' + error.message, true);
+            }
+        }
 
         async function loadOptions() {
-            try {
-                const res = await fetch(`${API_URL}/api/options`);
-                const data = await res.json();
-
-                const yearSelect = document.getElementById('year');
-                data.years.forEach(y => {
-                    const opt = document.createElement('option');
-                    opt.value = y;
-                    opt.textContent = y;
-                    if (y === 2024) opt.selected = true;
-                    yearSelect.appendChild(opt);
-                });
-
-                const prodSelect = document.getElementById('product');
-                data.products.forEach(p => {
-                    const opt = document.createElement('option');
-                    opt.value = p.code;
-                    opt.textContent = p.code + ' - ' + p.description;
-                    if (p.code === '270900') opt.selected = true;
-                    prodSelect.appendChild(opt);
-                });
-            } catch (e) {
-                document.getElementById('status').innerText = '⚠️ Error: Inicia el servidor python con "python src/server.py"';
-                document.getElementById('status').style.color = 'red';
-            }
-        }
-
-        async function generateMap() {
-            const year = document.getElementById('year').value;
-            const product = document.getElementById('product').value;
-            const topN = document.getElementById('top_n').value || 100;
-            const btn = document.getElementById('generateBtn');
-            const status = document.getElementById('status');
-            const mapFrame = document.getElementById('mapFrame');
-
-            btn.disabled = true;
-            status.innerText = '⏳ Generando mapa (puede tardar un poco)...';
-            status.style.color = '#e67e22';
-
-            try {
-                const res = await fetch(`${API_URL}/api/generate?year=${year}&product=${product}&top_n=${topN}`);
-                if (res.ok) {
-                    const result = await res.json();
-                    if (result.error) {
-                        status.innerText = '❌ ' + result.error;
-                        status.style.color = 'red';
-                    } else if (result.success && result.html_content) {
-                        // Render directly in the iframe
-                        mapFrame.srcdoc = result.html_content;
-                        status.innerText = '✅ ¡Mapa generado con éxito!';
-                        status.style.color = 'green';
-                    }
-                } else {
-                    const errorText = await res.text();
-                    status.innerText = '❌ Error del servidor: ' + errorText;
-                    status.style.color = 'red';
+            // Without the server, only the case study is available:
+            let options = {
+                years: [CASE_STUDY.year],
+                products: [{ code: String(CASE_STUDY.product), description: 'Petróleo crudo' }]
+            };
+            if (location.protocol !== 'file:') {
+                try {
+                    const response = await fetch('/api/options');
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error);
+                    options = data;
+                } catch (error) {
+                    console.warn('Server options not available:', error);
                 }
-            } catch (e) {
-                status.innerText = '❌ Error de conexión. ¿Está el servidor python funcionando?';
-                status.style.color = 'red';
-            } finally {
-                btn.disabled = false;
+            }
+            if (!options.years.includes(CASE_STUDY.year)) options.years.push(CASE_STUDY.year);
+            $('year').replaceChildren(...options.years.map(year => new Option(year, year)));
+            $('product').replaceChildren(...options.products.map(({ code, description }) =>
+                new Option(`${code} - ${description}`, code)));
+            $('year').value = CASE_STUDY.year;
+            $('product').value = CASE_STUDY.product;
+            if (options.products.length === 1) {
+                $('year').disabled = $('product').disabled = true;
+                setStatus('Para ver otros productos y años, ejecuta src/server.py');
             }
         }
 
+        $('algorithm').replaceChildren(new Option('Sin colorear', ''),
+            ...Object.keys(CASE_STUDY.communities).map(name => new Option(name, name)));
+        $('year').addEventListener('change', selectProduct);
+        $('product').addEventListener('change', selectProduct);
+        $('topN').addEventListener('change', draw);
+        $('algorithm').addEventListener('change', draw);
+        show(CASE_STUDY);
         loadOptions();
     </script>
 </body>

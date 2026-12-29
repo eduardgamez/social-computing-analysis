@@ -1,6 +1,7 @@
 # Environments:
 env/
 venv/
+.venv/
 .conda/
 
 # Jupyter Notebooks:
@@ -10,16 +11,14 @@ venv/
 __pycache__/
 *.pyc
 
-# Data (Ignores the contents of the data folders, but not the folders themselves):
+# Data (ignores the contents of the data folders, but not the folders themselves):
 data/processed/*
 data/raw/*
-data/processed/*.gexf
-data/processed/*.pickle
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 
-# IDE
+# IDE:
 .vscode/
 
-# macOS
+# macOS:
 .DS_Store

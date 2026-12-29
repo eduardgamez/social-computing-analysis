@@ -1,122 +1,104 @@
-import plotly.graph_objects as go
-import networkx as nx
-import pandas as pd
+"""Draw a trade graph on a world map: figures for the notebooks and the interactive page."""
+
+import json
+from functools import lru_cache
 from pathlib import Path
 
-def visualize_map_graph(input_filename: str, output_html: str = None, threshold: float = 500000, 
-                        title: str = '', communities: dict = None, min_size: int|float = 3, 
-                        colorscale = 'Turbo', top_n: int = None) -> go.Figure:
-    """
-    Visualizes a geographic network graph using Plotly, returing it as a figure object.
-    Saves to HTML only if output_html is provided.
-    Supports optional community coloring.
-    If top_n is given, keeps only the top_n largest routes instead of filtering by threshold.
-    """
-    BASE_DIR = Path(__file__).resolve().parent.parent
-    
-    # 1) Read the respective graph: 
-    graph_path = BASE_DIR / "data" / "processed" / input_filename
-    graph = nx.read_gexf(graph_path)
+import networkx as nx
+import pandas as pd
+import plotly.graph_objects as go
 
-    # 2) Get the dataframe with the coordinates of each country:
-    url = "https://gist.githubusercontent.com/tadast/8827699/raw/3cd639fa34eec5067080a61c69e3ae25e3076abb/countries_codes_and_coordinates.csv"
-    df_coords = pd.read_csv(url)
+from common import (
+    BACI_VERSION,
+    CASE_COMMUNITIES,
+    CASE_GRAPH,
+    CASE_PRODUCT,
+    CASE_YEAR,
+    DATA_DIR,
+    PROCESSED_DIR,
+    RESULTS_DIR,
+    load_graph,
+)
 
-    # 2.1) Data cleaning:
-    df_coords = df_coords[['Alpha-3 code', 'Latitude (average)', 'Longitude (average)']].astype('string')
-    df_coords = df_coords.apply(lambda col: col.str.replace('"', '', regex=False).str.strip())
-    df_coords.rename({'Alpha-3 code': 'ISO3', 'Latitude (average)': 'LAT', 'Longitude (average)': 'LONG'}, axis=1, inplace=True)
+COORDS_URL = (
+    "https://gist.githubusercontent.com/tadast/8827699/raw/"
+    "3cd639fa34eec5067080a61c69e3ae25e3076abb/countries_codes_and_coordinates.csv"
+)
+NODE_COLOR = "rgba(211, 47, 47, 0.8)"  # Red.
+EDGE_COLOR = "rgba(30, 136, 229, 0.4)"  # Blue.
+MAX_ROUTES = 2000  # Largest routes sent to the interactive map.
 
-    # 2.2) Data type adjustment:
-    df_coords.ISO3 = df_coords.ISO3.astype('category')
-    df_coords[['LAT', 'LONG']] = df_coords[['LAT', 'LONG']].astype('float32')
 
-    # 3) Filter the graph to avoid overloading the map:
+@lru_cache(maxsize=1)
+def load_coordinates() -> dict[str, tuple[float, float]]:
+    """Download the average (longitude, latitude) of each country, indexed by ISO3 code."""
+
+    columns = ["Alpha-3 code", "Longitude (average)", "Latitude (average)"]
+    df = pd.read_csv(COORDS_URL, usecols=columns, dtype="string")[columns]
+
+    # The values are wrapped in quotes and spaces, and some countries appear more than once:
+    df = df.apply(lambda col: col.str.replace('"', "", regex=False).str.strip())
+    df = df.drop_duplicates("Alpha-3 code", keep="last")
+    coords = {iso3: (float(lon), float(lat)) for iso3, lon, lat in df.itertuples(index=False)}
+    coords["S19"] = coords["TWN"]  # BACI includes Taiwan as "Other Asia, not elsewhere specified".
+    return coords
+
+
+def filter_routes(graph: nx.DiGraph, threshold: float = 0, top_n: int | None = None) -> nx.DiGraph:
+    """Keep only the top_n largest routes or, if top_n is None, those above the threshold."""
+
+    edges = graph.edges(data=True)
     if top_n is not None:
-        edges = sorted(graph.edges(data=True), key=lambda x: x[2].get('weight', 0), reverse=True)[:top_n]
-        graph = nx.DiGraph(edges)
-        title_suffix = f" (Top {top_n} Rutas)"
+        edges = sorted(edges, key=lambda edge: edge[2]["weight"], reverse=True)[:top_n]
     else:
-        graph = nx.DiGraph(((u, v, d) for u, v, d in graph.edges(data=True) if d['weight'] > threshold))
-        title_suffix = f" (> {threshold/1000}M USD)"
+        edges = [edge for edge in edges if edge[2]["weight"] > threshold]
+    return nx.DiGraph(edges)
 
-    # 4) Create a coordinate dictionary for fast (O(1)) search:
-    coords_dict = df_coords.set_index('ISO3')[['LAT', 'LONG']].T.to_dict('list')
 
-    # 5) Prepare the coordinate lists for the edges (trade flows):
-    edge_x = []
-    edge_y = []
+def build_map_figure(graph: nx.DiGraph, title: str = "", communities: dict[str, int] | None = None,
+                     min_size: float = 3, colorscale: str = "Turbo") -> go.Figure:
+    """
+    Draw every route and country of the graph on a world map.
+    If communities ({country: community id}) is given, the countries are colored accordingly.
+    """
+    coords = load_coordinates()
 
-    for u, v, data in graph.edges(data=True):
-        # Verify that both countries exist in the CSV of coordinates:
-        if u in coords_dict and v in coords_dict:
-            # Plotly uses (Longitude, Latitude) -> (X, Y):
-            x0, y0 = coords_dict[u][1], coords_dict[u][0] 
-            x1, y1 = coords_dict[v][1], coords_dict[v][0]
-            
-            edge_x.extend([x0, x1, None])
-            edge_y.extend([y0, y1, None])
+    # 1) Trade routes (None separates one line from the next):
+    edge_lon, edge_lat = [], []
+    for u, v in graph.edges():
+        if u in coords and v in coords:
+            edge_lon += [coords[u][0], coords[v][0], None]
+            edge_lat += [coords[u][1], coords[v][1], None]
 
-    # 6) Prepare the lists for the nodes (countries):
-    node_x = []
-    node_y = []
-    node_text = []
-    node_sizes = []
-    node_colors = [] # List to store community IDs or default color.
-
-    for node in graph.nodes():
-        if node in coords_dict:
-            node_x.append(coords_dict[node][1])
-            node_y.append(coords_dict[node][0])
-            
-            # Calculate the total exports from this country in the filtered network (out-weight):
-            out_weight = sum([d['weight'] for _, _, d in graph.out_edges(node, data=True)])
-            
-            # Add the respective text: 
-            node_text.append(f"{node}<br>Exports (M USD): {out_weight/1000:.1f}")
-            
-            # Scale the size of the node so that it visually fits on the map:
-            node_sizes.append(max(out_weight / 800000, min_size))
-        
-            # Logic for color assignment (in case of including the communities option):
-            if communities and node in communities:
-                node_colors.append(communities.get(node, -1))
-            else:
-                node_colors.append('rgba(211, 47, 47, 0.8)') # Default value (red) for the color scale.
-
-    # 7) Build the interactive Plotly figure:
-    fig = go.Figure()
-
-    # Layer 1 - Trade routes lines:
-    fig.add_trace(go.Scattergeo(
-        lon=edge_x, lat=edge_y,
-        mode='lines',
-        line=dict(width=0.8, color='rgba(30, 136, 229, 0.4)'), # Blue.
-        hoverinfo='none'
-    ))
-
-    # Layer 2 - Country nodes:
-    marker_settings = dict(
-        size=node_sizes,
-        color=node_colors,
-        line=dict(width=1, color='black'),
-        sizemode='area'
+    # 2) Countries, sized by their total exports in the filtered network:
+    nodes = [node for node in graph.nodes() if node in coords]
+    exports = [graph.out_degree(node, weight="weight") for node in nodes]
+    text = [f"{node}<br>Exports (M USD): {value / 1000:.1f}" for node, value in zip(nodes, exports)]
+    marker = dict(
+        size=[max(value / 800000, min_size) for value in exports],
+        sizemode="area",
+        color=NODE_COLOR,
+        line=dict(width=1, color="black"),
     )
-    
+
     if communities:
-        marker_settings['colorscale'] = colorscale
-        marker_settings['showscale'] = True
-        marker_settings['reversescale'] = False
+        marker.update(
+            color=[communities[node] for node in nodes],
+            colorscale=colorscale,
+            showscale=True,
+            colorbar=dict(title="Community"),
+        )
+        text = [f"{label}<br>Community: {communities[node]}" for node, label in zip(nodes, text)]
 
-    fig.add_trace(go.Scattergeo(
-        lon=node_x, lat=node_y, mode='markers',
-        hoverinfo='text', text=node_text,
-        marker=marker_settings
-    ))
-
-    # 8) Configure map style and display it:
+    # 3) Build the figure:
+    fig = go.Figure([
+        go.Scattergeo(lon=edge_lon, lat=edge_lat, mode="lines", hoverinfo="none",
+                      line=dict(width=0.8, color=EDGE_COLOR)),
+        go.Scattergeo(lon=[coords[node][0] for node in nodes], lat=[coords[node][1] for node in nodes],
+                      mode="markers", hoverinfo="text", text=text, marker=marker),
+    ])
     fig.update_layout(
-        title_text=f"{title}{title_suffix}",
+        title_text=title,
         showlegend=False,
         geo=dict(
             showland=True,
@@ -124,25 +106,55 @@ def visualize_map_graph(input_filename: str, output_html: str = None, threshold:
             countrycolor="rgb(204, 204, 204)",
             showocean=True,
             oceancolor="rgb(230, 240, 255)",
-            projection_type="equirectangular" 
+            projection_type="equirectangular",
         ),
-        margin=dict(l=0, r=0, t=40, b=0)
+        margin=dict(l=0, r=0, t=40, b=0),
     )
-
-    # 9) Save it in html format (in the results folder) if provided: 
-    if output_html:
-        output_path = BASE_DIR / "results" / output_html
-        fig.write_html(str(output_path), auto_open=False)
-        print(f"Map successfully generated and saved at: {output_path}")
-    
-    # 10) Return the figure object: 
     return fig
 
+
+def visualize_map_graph(input_filename: str, threshold: float = 500000, title: str = "",
+                        communities: dict[str, int] | None = None, min_size: float = 3,
+                        colorscale: str = "Turbo", top_n: int | None = None) -> go.Figure:
+    """
+    Read a .gexf graph from data/processed/ and draw its main routes on a world map (for the notebooks).
+    If top_n is given, keeps only the top_n largest routes instead of filtering by threshold.
+    """
+    graph = filter_routes(load_graph(PROCESSED_DIR / input_filename), threshold, top_n)
+    suffix = f"Top {top_n} routes" if top_n is not None else f"> {threshold / 1000:g}M USD"
+    return build_map_figure(graph, f"{title} ({suffix})", communities, min_size, colorscale)
+
+
+def build_map_data(graph: nx.DiGraph, year: int, product: int, title: str) -> dict:
+    """Data that the interactive map needs to draw a graph: its largest routes and their countries."""
+
+    # Some ISO3 codes are repeated for former countries (e.g. West Germany), listed after the current one:
+    names = pd.read_csv(DATA_DIR / f"country_codes_{BACI_VERSION}.csv").drop_duplicates("country_iso3")
+    names = names.set_index("country_iso3")["country_name"]
+    coords = load_coordinates()
+    graph = filter_routes(graph, top_n=MAX_ROUTES)
+
+    countries = {}
+    for iso3 in graph.nodes():
+        lon, lat = coords.get(iso3, (None, None))
+        countries[iso3] = {"name": names.get(iso3, iso3), "lon": lon, "lat": lat}
+    routes = sorted(graph.edges(data="weight"), key=lambda route: route[2], reverse=True)
+    return {"title": title, "year": year, "product": product, "countries": countries, "routes": routes}
+
+
+def write_interactive_map() -> None:
+    """Write results/mapa_interactivo.html, with the case study and its communities embedded."""
+
+    data = build_map_data(load_graph(CASE_GRAPH), CASE_YEAR, CASE_PRODUCT, f"Petróleo crudo ({CASE_YEAR})")
+    data["communities"] = json.loads(CASE_COMMUNITIES.read_text(encoding="utf-8"))
+
+    # "<" is escaped so that no value can close the <script> tag that contains the data:
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    template = Path(__file__).with_name("map_template.html").read_text(encoding="utf-8")
+    output_path = RESULTS_DIR / "mapa_interactivo.html"
+    output_path.write_text(template.replace("__CASE_STUDY__", payload), encoding="utf-8")
+    print(f"Interactive map saved at: {output_path}")
+
+
 if __name__ == "__main__":
-    # Test the function with Petrol (270900) for the year 2024:
-    visualize_map_graph(
-        input_filename="world_trade_network_petrol_2024.gexf",
-        output_html="world_trade_map_petrol_2024.html",
-        threshold=500000,
-        title="Geopolitics of Oil in 2024: Global Trade Routes"
-    )
+    write_interactive_map()

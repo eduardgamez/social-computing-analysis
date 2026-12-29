@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mapa interactivo del comercio mundial</title>
+    <script src="https://cdn.plot.ly/plotly-3.4.0.min.js" integrity="sha384-pFOQ7loGBChmUyS4Tszy+he8OWeYkwTFjc2xii4aJUWWiGwf2u2OEc04T5iDRpMp" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            color-scheme: light;
+            --text: #191919;
+            --text-muted: #666666;
+            --border: #dddddd;
+            --accent: #1b64be;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 14px;
+            color: var(--text);
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px 18px;
+            padding: 12px 20px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .controls label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 600;
+        }
+
+        select,
+        input {
+            font: inherit;
+            padding: 6px;
+            border: 1px solid #cccccc;
+            border-radius: 4px;
+            max-width: 320px;
+        }
+
+        #topN {
+            width: 70px;
+        }
+
+        #status {
+            color: var(--text-muted);
+        }
+
+        #status.error {
+            color: #b3261e;
+            font-weight: 600;
+        }
+
+        main {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+        }
+
+        #map {
+            flex: 1;
+            min-width: 0;
+        }
+
+        aside {
+            width: 270px;
+            overflow-y: auto;
+            padding: 12px 16px;
+            border-left: 1px solid var(--border);
+        }
+
+        aside h2 {
+            font-size: 15px;
+            margin: 0 0 8px;
+        }
+
+        aside p {
+            color: var(--text-muted);
+            margin: 0 0 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        td {
+            padding: 5px 4px;
+            border-top: 1px solid var(--border);
+            vertical-align: top;
+        }
+
+        td:last-child {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .communities td:first-child {
+            white-space: nowrap;
+        }
+
+        .communities td:last-child {
+            text-align: left;
+        }
+
+        .dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        @media (max-width: 760px) {
+            main {
+                flex-direction: column;
+            }
+
+            #map {
+                flex: none;
+                height: 55vh;
+            }
+
+            aside {
+                width: auto;
+                border-left: none;
+                border-top: 1px solid var(--border);
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="controls">
+        <label>Año <select id="year"></select></label>
+        <label>Producto <select id="product"></select></label>
+        <label>Rutas principales <input type="number" id="topN" value="100" min="1"></label>
+        <label id="colorControl">Comunidades <select id="algorithm"></select></label>
+        <span id="status" role="status"></span>
+    </div>
+
+    <main>
+        <div id="map"></div>
+        <aside>
+            <h2 id="panelTitle"></h2>
+            <p id="panelNote"></p>
+            <table id="panelTable"></table>
+        </aside>
+    </main>
+
+    <!-- Case study embedded by src/graph_map_visualization.py, so that the page works without the server: -->
+    <script id="caseStudy" type="application/json">__CASE_STUDY__</script>
+
+    <script>
+        const CASE_STUDY = JSON.parse(document.getElementById('caseStudy').textContent);
+
+        // Colors of the largest communities. The remaining ones share a neutral gray; the number
+        // drawn on each country identifies its community without relying on color alone:
+        const PALETTE = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
+        const OTHER_COLOR = '#b5b5b5';
+        const COUNTRY_COLOR = 'rgba(211, 47, 47, 0.8)';
+        const ROUTE_COLOR = 'rgba(30, 136, 229, 0.4)';
+
+        const $ = id => document.getElementById(id);
+        let current = CASE_STUDY;
+        let lastRequest = 0;
+
+        const formatValue = thousands => thousands >= 1e6
+            ? (thousands / 1e6).toFixed(1) + ' mil M USD'
+            : (thousands / 1e3).toFixed(1) + ' M USD';
+
+        function setStatus(text, isError = false) {
+            $('status').textContent = text;
+            $('status').className = isError ? 'error' : '';
+        }
+
+        function fillTable(rows) {
+            $('panelTable').replaceChildren(...rows.map(({ color, cells }) => {
+                const row = document.createElement('tr');
+                cells.forEach((text, i) => {
+                    const cell = row.insertCell();
+                    if (i === 0 && color) {
+                        const dot = document.createElement('span');
+                        dot.className = 'dot';
+                        dot.style.background = color;
+                        cell.append(dot);
+                    }
+                    cell.append(text);
+                });
+                return row;
+            }));
+        }
+
+        function draw() {
+            const { countries, routes } = current;
+            const topN = Math.min(Math.max(parseInt($('topN').value) || 100, 1), routes.length);
+            $('topN').value = topN;
+            $('topN').max = routes.length;
+
+            // Total exports of each country in the selected routes (already sorted by value):
+            const exportsByCountry = new Map();
+            const lineLon = [], lineLat = [];
+            for (const [from, to, value] of routes.slice(0, topN)) {
+                exportsByCountry.set(from, (exportsByCountry.get(from) || 0) + value);
+                if (!exportsByCountry.has(to)) exportsByCountry.set(to, 0);
+                const a = countries[from], b = countries[to];
+                if (a.lon !== null && b.lon !== null) {
+                    lineLon.push(a.lon, b.lon, null);
+                    lineLat.push(a.lat, b.lat, null);
+                }
+            }
+            const ranking = [...exportsByCountry].sort((a, b) => b[1] - a[1]);
+            const shown = ranking.filter(([iso]) => countries[iso].lon !== null);
+
+            const partition = current.communities?.[$('algorithm').value];
+            const communityOf = {};
+            partition?.communities.forEach((members, i) => members.forEach(iso => communityOf[iso] = i));
+            const colorOf = i => PALETTE[i] ?? OTHER_COLOR;
+
+            Plotly.react('map', [{
+                type: 'scattergeo', mode: 'lines', lon: lineLon, lat: lineLat, hoverinfo: 'none',
+                line: { width: 0.8, color: ROUTE_COLOR }
+            }, {
+                type: 'scattergeo', mode: partition ? 'markers+text' : 'markers',
+                lon: shown.map(([iso]) => countries[iso].lon),
+                lat: shown.map(([iso]) => countries[iso].lat),
+                text: shown.map(([iso]) => partition ? String(communityOf[iso] + 1) : ''),
+                textposition: 'top center',
+                textfont: { size: 11, color: '#191919' },
+                hovertext: shown.map(([iso, value]) => `<b>${countries[iso].name}</b><br>Exporta: ${formatValue(value)}`
+                    + (partition ? `<br>Comunidad ${communityOf[iso] + 1}` : '')),
+                hoverinfo: 'text',
+                marker: {
+                    size: shown.map(([, value]) => Math.max(value, 1)), // Plotly hides the markers of size 0.
+                    sizemode: 'area',
+                    sizeref: 2 * Math.max(...ranking.map(([, value]) => value)) / 32 ** 2,
+                    sizemin: 4,
+                    opacity: 0.9,
+                    color: partition ? shown.map(([iso]) => colorOf(communityOf[iso])) : COUNTRY_COLOR,
+                    line: { width: 1, color: '#ffffff' }
+                }
+            }], {
+                title: { text: `${current.title}: ${topN} rutas principales`, font: { size: 16 } },
+                showlegend: false,
+                geo: {
+                    showland: true, landcolor: 'rgb(243, 243, 243)',
+                    showcountries: true, countrycolor: 'rgb(204, 204, 204)', coastlinecolor: 'rgb(180, 180, 180)',
+                    showocean: true, oceancolor: 'rgb(230, 240, 255)',
+                    projection: { type: 'equirectangular' }
+                },
+                margin: { l: 0, r: 0, t: 45, b: 0 }
+            }, { responsive: true });
+
+            $('panelTable').className = partition ? 'communities' : '';
+            if (partition) {
+                $('panelTitle').textContent = `${partition.communities.length} comunidades`;
+                $('panelNote').textContent = `Modularidad: ${partition.modularity.toFixed(3)}. `
+                    + 'Calculadas con la red completa, no solo con las rutas visibles.';
+                fillTable(partition.communities.map((members, i) =>
+                    ({ color: colorOf(i), cells: [String(i + 1), members.join(', ')] })));
+            } else {
+                $('panelTitle').textContent = 'Mayores exportadores';
+                $('panelNote').textContent = 'Suma de las rutas visibles.';
+                fillTable(ranking.filter(([, value]) => value > 0).slice(0, 15)
+                    .map(([iso, value]) => ({ cells: [countries[iso].name, formatValue(value)] })));
+            }
+        }
+
+        function show(data) {
+            current = data;
+            // Communities are only calculated for the case study:
+            $('colorControl').hidden = !data.communities;
+            $('colorControl').style.display = data.communities ? '' : 'none';
+            draw();
+        }
+
+        async function selectProduct() {
+            const year = $('year').value, product = $('product').value;
+            const request = ++lastRequest;
+            if (Number(year) === CASE_STUDY.year && Number(product) === CASE_STUDY.product) {
+                setStatus('');
+                show(CASE_STUDY);
+                return;
+            }
+            setStatus('Generando mapa...');
+            try {
+                const response = await fetch(`/api/routes?year=${year}&product=${product}`);
+                const data = await response.json();
+                if (request !== lastRequest) return; // Another product was selected meanwhile.
+                if (!response.ok) throw new Error(data.error);
+                setStatus('');
+                show(data);
+            } catch (error) {
+                if (request === lastRequest) setStatus('Error: ' + error.message, true);
+            }
+        }
+
+        async function loadOptions() {
+            // Without the server, only the case study is available:
+            let options = {
+                years: [CASE_STUDY.year],
+                products: [{ code: String(CASE_STUDY.product), description: 'Petróleo crudo' }]
+            };
+            if (location.protocol !== 'file:') {
+                try {
+                    const response = await fetch('/api/options');
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error);
+                    options = data;
+                } catch (error) {
+                    console.warn('Server options not available:', error);
+                }
+            }
+            if (!options.years.includes(CASE_STUDY.year)) options.years.push(CASE_STUDY.year);
+            $('year').replaceChildren(...options.years.map(year => new Option(year, year)));
+            $('product').replaceChildren(...options.products.map(({ code, description }) =>
+                new Option(`${code} - ${description}`, code)));
+            $('year').value = CASE_STUDY.year;
+            $('product').value = CASE_STUDY.product;
+            if (options.products.length === 1) {
+                $('year').disabled = $('product').disabled = true;
+                setStatus('Para ver otros productos y años, ejecuta src/server.py');
+            }
+        }
+
+        $('algorithm').replaceChildren(new Option('Sin colorear', ''),
+            ...Object.keys(CASE_STUDY.communities).map(name => new Option(name, name)));
+        $('year').addEventListener('change', selectProduct);
+        $('product').addEventListener('change', selectProduct);
+        $('topN').addEventListener('change', draw);
+        $('algorithm').addEventListener('change', draw);
+        show(CASE_STUDY);
+        loadOptions();
+    </script>
+</body>
+
+</html>
